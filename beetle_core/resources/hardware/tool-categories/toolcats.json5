@@ -54,7 +54,9 @@
             "*bossac*":               {"icon": "icons/tools/bossac.png"               , "uid_shortname": "BOSSAC"              , "relevant_treepaths":  ["BUTTONS_BTL", "BUILD_DIR", "BIN_FILE", "ELF_FILE",  "LINKERSCRIPT", "MAKEFILE", "DASHBOARD_MK", "FILETREE_MK", "BOOTLOADER_FILE"  ] },
             "*esptool*":              {"icon": "icons/tools/esptool.png"              , "uid_shortname": "ESPTOOL"             , "relevant_treepaths":  ["BUTTONS_BTL", "BUILD_DIR", "BIN_FILE", "ELF_FILE",  "LINKERSCRIPT", "MAKEFILE", "DASHBOARD_MK", "FILETREE_MK", "BOOTLOADER_FILE", "BOOTSWITCH_FILE", "PARTITIONS_CSV_FILE" ] },
             "*pymcuprog*":            {"icon": "icons/tools/pymcuprog.png"            , "uid_shortname": "PYMCUPROG"           , "relevant_treepaths":  ["BUTTONS_BTL", "BUILD_DIR", "BIN_FILE", "ELF_FILE",  "LINKERSCRIPT", "MAKEFILE", "DASHBOARD_MK", "FILETREE_MK", "PACKPATH"         ] },
-            "*fermionic*flash*prog*": {"icon": "icons/tools/fermionic-flash-prog.png" , "uid_shortname": "FERMIONIC FLASHPROG" , "relevant_treepaths":  ["BUTTONS_BTL", "BUILD_DIR", "BIN_FILE", "ELF_FILE",  "LINKERSCRIPT", "MAKEFILE", "DASHBOARD_MK", "FILETREE_MK"] }
+            "*fermionic*flash*prog*": {"icon": "icons/tools/fermionic-flash-prog.png" , "uid_shortname": "FERMIONIC FLASHPROG" , "relevant_treepaths":  ["BUTTONS_BTL", "BUILD_DIR", "BIN_FILE", "ELF_FILE",  "LINKERSCRIPT", "MAKEFILE", "DASHBOARD_MK", "FILETREE_MK"] },
+            "*udooneo*m4*":           {"icon": "icons/tools/flashtool.png"            , "uid_shortname": "UDOONEO M4UPLOADER"  , "relevant_treepaths":  ["BUTTONS_BTL", "BUILD_DIR", "BIN_FILE", "ELF_FILE",  "LINKERSCRIPT", "MAKEFILE", "DASHBOARD_MK", "FILETREE_MK"] },
+            "*mqx*upload*":           {"icon": "icons/tools/flashtool.png"            , "uid_shortname": "MQX UPLOAD M4SOLOX"  , "relevant_treepaths":  ["BUTTONS_BTL", "BUILD_DIR", "BIN_FILE", "ELF_FILE",  "LINKERSCRIPT", "MAKEFILE", "DASHBOARD_MK", "FILETREE_MK"] }
         }
     }
 }

@@ -1,0 +1,12 @@
+// DATA FOR CHIPFAMILY 'imx6sx'
+// ============================
+// This file contains very basic data for the 'imx6sx' chipfamily. More detailed data is given in
+// the specific chipfiles.
+{
+    "name":               "imx6sx",
+    "kind":               "chipfamily",
+    "active":             true,
+    "icon":               "icons/chip/nxp_chip.png",
+    "synonyms":           [],
+    "manufacturer":       "nxp"
+}

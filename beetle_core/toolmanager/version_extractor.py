@@ -95,6 +95,8 @@ class VersionExtractor(metaclass=Singleton):
                 "*wchisp*",
                 "*pymcuprog*",
                 "*flash*prog*",
+                "*udooneo*m4*",
+                "*mqx*upload*",
             ]
         if toolkind == "BUILD_AUTOMATION":
             return [
@@ -346,6 +348,16 @@ class VersionExtractor(metaclass=Singleton):
         exepath = try_relpath("fermionic-flash-prog")
         if exepath is not None:
             return "FLASHTOOL", exepath
+        # $ Try 'udooneo-m4uploader' and 'mqx_upload_on_m4SoloX'
+        for rel in (
+            "udooneo-m4uploader",
+            "bin/udooneo-m4uploader",
+            "mqx_upload_on_m4SoloX",
+            "bin/mqx_upload_on_m4SoloX",
+        ):
+            exepath = try_relpath(rel)
+            if exepath is not None:
+                return "FLASHTOOL", exepath
         assert exepath is None
 
         # * COMPILER_TOOLCHAIN
@@ -652,6 +664,19 @@ class VersionExtractor(metaclass=Singleton):
         # $ ESPTOOL
         if "esptool" in exepath.lower():
             finish(self.__extract_esptool_version(exepath, version_output))
+            return
+
+        # $ UDOONEO-M4UPLOADER / MQX_UPLOAD_ON_M4SOLOX
+        if (
+            ("udooneo-m4uploader" in exepath.lower())
+            or ("udooneo_m4uploader" in exepath.lower())
+            or ("mqx_upload_on_m4solox" in exepath.lower())
+        ):
+            finish(
+                self.__extract_udooneo_m4uploader_version(
+                    exepath, version_output
+                )
+            )
             return
 
         # $ MAKE
@@ -1111,6 +1136,46 @@ class VersionExtractor(metaclass=Singleton):
             p = re.compile(r"(\d+)(\.\d+)(\.\d+)?(\.\d+)?")
             m = p.search(version_output)
             version = m.group(0)
+        except:
+            purefunctions.printc(
+                f"\nWARNING: Cannot extract version from: {q}{exepath}{q}",
+                color="warning",
+            )
+        try:
+            bitness = "64b" if self.is_64bit(exepath) else "32b"
+        except:
+            purefunctions.printc(
+                f"\nWARNING: Cannot extract bitness from {q}{exepath}{q}",
+                color="warning",
+            )
+        return {
+            "name": name,
+            "version": version,
+            "suffix": suffix,
+            "bitness": bitness,
+            "date": date,
+        }
+
+    def __extract_udooneo_m4uploader_version(
+        self,
+        exepath: str,
+        version_output: str,
+    ) -> Dict[str, Union[str, datetime.datetime]]:
+        """Extract version metadata for udooneo-m4uploader / mqx_upload_on_m4SoloX."""
+        name = (
+            "mqx_upload_on_m4SoloX"
+            if "mqx_upload" in exepath.lower()
+            else "udooneo-m4uploader"
+        )
+        version = None
+        suffix = None
+        bitness = None
+        date = None
+        try:
+            p = re.compile(r"(\d+)(\.\d+)(\.\d+)?(\.\d+)?")
+            m = p.search(version_output)
+            if m is not None:
+                version = m.group(0)
         except:
             purefunctions.printc(
                 f"\nWARNING: Cannot extract version from: {q}{exepath}{q}",
