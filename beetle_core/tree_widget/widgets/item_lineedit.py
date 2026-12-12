@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 from various.kristofstuff import *
 
 
-class ItemLineedit(_cm_widget_.ItemWidget, qt.QLineEdit):
+class ItemLineedit(qt.QLineEdit, _cm_widget_.ItemWidget):
     leftclick_signal = qt.pyqtSignal(str, object)  # (key, event)
     ctrl_leftclick_signal = qt.pyqtSignal(str, object)  # (key, event)
     rightclick_signal = qt.pyqtSignal(str, object)  # (key, event)
@@ -56,7 +56,7 @@ class ItemLineedit(_cm_widget_.ItemWidget, qt.QLineEdit):
         except Exception as e:
             qt.QLineEdit.__init__(self)
 
-        _cm_widget_.ItemWidget.__init__(
+        _cm_widget_.ItemWidget._init_item_widget(
             self,
             key="itemLineedit",
             owner=owner,

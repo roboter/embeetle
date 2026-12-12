@@ -31,7 +31,7 @@ if TYPE_CHECKING:
 from various.kristofstuff import *
 
 
-class ItemLbl(_cm_widget_.ItemWidget, qt.QPushButton):
+class ItemLbl(qt.QPushButton, _cm_widget_.ItemWidget):
     leftclick_signal = qt.pyqtSignal(str, object)  # (key, event)
     ctrl_leftclick_signal = qt.pyqtSignal(str, object)  # (key, event)
     rightclick_signal = qt.pyqtSignal(str, object)  # (key, event)
@@ -57,7 +57,7 @@ class ItemLbl(_cm_widget_.ItemWidget, qt.QPushButton):
             )
         except Exception as e:
             qt.QPushButton.__init__(self)
-        _cm_widget_.ItemWidget.__init__(
+        _cm_widget_.ItemWidget._init_item_widget(
             self,
             key="itemLbl",
             owner=owner,
@@ -112,7 +112,7 @@ class ItemLbl(_cm_widget_.ItemWidget, qt.QPushButton):
 
     def dragEnterEvent(self, event: qt.QDragEnterEvent) -> None:
         """Apply the blink stylesheet to make this label flashy green."""
-        super().dragEnterEvent(event)
+        _cm_widget_.ItemWidget.dragEnterEvent(self, event)
         self.setProperty("blink_01", False)
         self.setProperty("blink_02", True)
         self.set_blink_stylesheet()
@@ -123,7 +123,7 @@ class ItemLbl(_cm_widget_.ItemWidget, qt.QPushButton):
 
     def dragLeaveEvent(self, event: qt.QDragLeaveEvent) -> None:
         """Apply the normal stylesheet."""
-        super().dragLeaveEvent(event)
+        _cm_widget_.ItemWidget.dragLeaveEvent(self, event)
         self.setProperty("blink_01", False)
         self.setProperty("blink_02", False)
         self.set_normal_stylesheet()
@@ -134,7 +134,7 @@ class ItemLbl(_cm_widget_.ItemWidget, qt.QPushButton):
 
     def dropEvent(self, event: qt.QDropEvent) -> None:
         """Apply the normal stylesheet."""
-        super().dropEvent(event)
+        _cm_widget_.ItemWidget.dropEvent(self, event)
         self.setProperty("blink_01", False)
         self.setProperty("blink_02", False)
         self.set_normal_stylesheet()

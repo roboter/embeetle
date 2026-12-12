@@ -28,7 +28,7 @@ from various.kristofstuff import *
 
 
 class ItemDropdown(
-    _cm_widget_.ItemWidget, _advanced_combobox_.AdvancedComboBox
+    _advanced_combobox_.AdvancedComboBox, _cm_widget_.ItemWidget
 ):
     leftclick_signal = qt.pyqtSignal(str, object)  # (key, event)
     ctrl_leftclick_signal = qt.pyqtSignal(str, object)  # (key, event)
@@ -42,6 +42,10 @@ class ItemDropdown(
     keyrelease_signal = qt.pyqtSignal(str, object)  # (key, event)
     focusin_signal = qt.pyqtSignal(str, object)  # (key, event)
     focusout_signal = qt.pyqtSignal(str, object)  # (key, event)
+
+    # The Qt base comes first in the MRO (see ItemWidget), so keep the
+    # original ItemWidget.update_style() instead of AdvancedComboBox's.
+    update_style = _cm_widget_.ItemWidget.update_style
 
     def __init__(self, owner: _cm_.Item) -> None:
         """"""
@@ -61,7 +65,7 @@ class ItemDropdown(
                 contents_margins=(2, 2, 2, 2),
                 spacing=4,
             )
-        _cm_widget_.ItemWidget.__init__(
+        _cm_widget_.ItemWidget._init_item_widget(
             self,
             key="itemDropdown",
             owner=owner,

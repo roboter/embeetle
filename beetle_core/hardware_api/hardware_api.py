@@ -253,11 +253,11 @@ class HardwareDB(metaclass=DBSingleton):
         try:
             self.__hardware_db["board"] = {}
             for mf in os.listdir(f"{hardware_path}/board"):
-                if os.path.isfile(f"{hardware_path}/board/{mf}"):
+                if mf.startswith((".", "__")) or os.path.isfile(f"{hardware_path}/board/{mf}"):
                     continue
                 self.__hardware_db["board"][mf] = {}
                 for boardfam in os.listdir(f"{hardware_path}/board/{mf}"):
-                    if os.path.isfile(f"{hardware_path}/board/{mf}/{boardfam}"):
+                    if boardfam.startswith((".", "__")) or os.path.isfile(f"{hardware_path}/board/{mf}/{boardfam}"):
                         continue
                     self.__hardware_db["board"][mf][boardfam] = {}
                     fam_filepath = (
@@ -269,7 +269,7 @@ class HardwareDB(metaclass=DBSingleton):
                     for board in os.listdir(
                         f"{hardware_path}/board/{mf}/{boardfam}"
                     ):
-                        if os.path.isfile(
+                        if board.startswith((".", "__")) or os.path.isfile(
                             f"{hardware_path}/board/{mf}/{boardfam}/{board}"
                         ):
                             continue
@@ -289,11 +289,11 @@ class HardwareDB(metaclass=DBSingleton):
         try:
             self.__hardware_db["chip"] = {}
             for mf in os.listdir(f"{hardware_path}/chip"):
-                if os.path.isfile(f"{hardware_path}/chip/{mf}"):
+                if mf.startswith((".", "__")) or os.path.isfile(f"{hardware_path}/chip/{mf}"):
                     continue
                 self.__hardware_db["chip"][mf] = {}
                 for chipfam in os.listdir(f"{hardware_path}/chip/{mf}"):
-                    if os.path.isfile(f"{hardware_path}/chip/{mf}/{chipfam}"):
+                    if chipfam.startswith((".", "__")) or os.path.isfile(f"{hardware_path}/chip/{mf}/{chipfam}"):
                         continue
                     self.__hardware_db["chip"][mf][chipfam] = {}
                     fam_filepath = (
@@ -305,7 +305,7 @@ class HardwareDB(metaclass=DBSingleton):
                     for chip in os.listdir(
                         f"{hardware_path}/chip/{mf}/{chipfam}"
                     ):
-                        if os.path.isfile(
+                        if chip.startswith((".", "__")) or os.path.isfile(
                             f"{hardware_path}/chip/{mf}/{chipfam}/{chip}"
                         ):
                             continue
@@ -340,11 +340,11 @@ class HardwareDB(metaclass=DBSingleton):
         try:
             self.__hardware_db["probe"] = {}
             for mf in os.listdir(f"{hardware_path}/probe"):
-                if os.path.isfile(f"{hardware_path}/probe/{mf}"):
+                if mf.startswith((".", "__")) or os.path.isfile(f"{hardware_path}/probe/{mf}"):
                     continue
                 self.__hardware_db["probe"][mf] = {}
                 for probe in os.listdir(f"{hardware_path}/probe/{mf}"):
-                    if os.path.isfile(f"{hardware_path}/probe/{mf}/{probe}"):
+                    if probe.startswith((".", "__")) or os.path.isfile(f"{hardware_path}/probe/{mf}/{probe}"):
                         continue
                     probe_filepath = (
                         f"{hardware_path}/probe/{mf}/{probe}/probe.json5"

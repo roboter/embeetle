@@ -31,9 +31,9 @@ from various.kristofstuff import *
 # %                                                                            %#
 
 
-class ItemLayout(object):
+class ItemLayout(qt.QObject):
 
-    def __init__(self, item):
+    def _init_item_layout(self, item):
         """ItemLayout()-instance is the superclass of FolderLayout() and
         FileLayout()."""
         self._itemRef = weakref.ref(item)
@@ -128,11 +128,11 @@ class ItemLayout(object):
 # %                                                                            %#
 
 
-class FolderLayout(ItemLayout, qt.QVBoxLayout):
+class FolderLayout(qt.QVBoxLayout, ItemLayout):
 
     def __init__(self, folder: _cm_.Folder) -> None:
         """A FolderLayout()-instance belongs to a specific Folder()."""
-        ItemLayout.__init__(self, folder)
+        ItemLayout._init_item_layout(self, folder)
         qt.QVBoxLayout.__init__(self)
         self.setAlignment(qt.Qt.AlignmentFlag.AlignTop)
         self.setSpacing(0)
@@ -775,11 +775,11 @@ class FolderLayout(ItemLayout, qt.QVBoxLayout):
 # %                                                                            %#
 
 
-class FileLayout(ItemLayout, qt.QHBoxLayout):
+class FileLayout(qt.QHBoxLayout, ItemLayout):
 
     def __init__(self, file: _cm_.File) -> None:
         """"""
-        ItemLayout.__init__(self, file)
+        ItemLayout._init_item_layout(self, file)
         qt.QHBoxLayout.__init__(self)
         self.setAlignment(qt.Qt.AlignmentFlag.AlignLeft)
         self.setSpacing(0)

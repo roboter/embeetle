@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 from various.kristofstuff import *
 
 
-class ItemProgbar(_cm_widget_.ItemWidget, _bp_.BaseProgressBar):
+class ItemProgbar(_bp_.BaseProgressBar, _cm_widget_.ItemWidget):
     leftclick_signal = qt.pyqtSignal(str, object)  # (key, event)
     ctrl_leftclick_signal = qt.pyqtSignal(str, object)  # (key, event)
     rightclick_signal = qt.pyqtSignal(str, object)  # (key, event)
@@ -54,7 +54,7 @@ class ItemProgbar(_cm_widget_.ItemWidget, _bp_.BaseProgressBar):
             parent=owner.get_rootdir().get_chassis_body(),
             faded=False,
         )
-        _cm_widget_.ItemWidget.__init__(
+        _cm_widget_.ItemWidget._init_item_widget(
             self,
             key="itemProgbar",
             owner=owner,

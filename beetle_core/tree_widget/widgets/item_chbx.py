@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 from various.kristofstuff import *
 
 
-class ItemChbx(_cm_widget_.ItemWidget, qt.QPushButton):
+class ItemChbx(qt.QPushButton, _cm_widget_.ItemWidget):
     leftclick_signal = qt.pyqtSignal(str, object)  # (key, event)
     ctrl_leftclick_signal = qt.pyqtSignal(str, object)  # (key, event)
     rightclick_signal = qt.pyqtSignal(str, object)  # (key, event)
@@ -53,7 +53,7 @@ class ItemChbx(_cm_widget_.ItemWidget, qt.QPushButton):
         if key is None:
             key = "itemChbx"
         qt.QPushButton.__init__(self, owner.get_rootdir().get_chassis_body())
-        _cm_widget_.ItemWidget.__init__(
+        _cm_widget_.ItemWidget._init_item_widget(
             self,
             key=key,
             owner=owner,

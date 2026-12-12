@@ -180,7 +180,9 @@ class NewFileTreeHandler(qt.QObject):
             # Initialize the observer
             self.__observer = watchdog.observers.Observer()
             self.__observer.schedule(
-                event_handler, self.__directories["initial"], recursive=True
+                event_handler.watchdog_handler,
+                self.__directories["initial"],
+                recursive=True,
             )
             self.__observer.start()
 
@@ -712,7 +714,25 @@ class NewFileTreeHandler(qt.QObject):
             self.__item_lock.release()
 
 
-class FileTreeEventHandler(watchdog.events.FileSystemEventHandler, qt.QObject):
+class _FileTreeWatchdogHandler(watchdog.events.FileSystemEventHandler):
+    def __init__(self, owner: "FileTreeEventHandler") -> None:
+        super().__init__()
+        self.__owner = owner
+
+    def on_created(self, event) -> None:
+        self.__owner.on_created(event)
+
+    def on_deleted(self, event) -> None:
+        self.__owner.on_deleted(event)
+
+    def on_modified(self, event) -> None:
+        self.__owner.on_modified(event)
+
+    def on_moved(self, event) -> None:
+        self.__owner.on_moved(event)
+
+
+class FileTreeEventHandler(qt.QObject):
     # Signals
     on_error_signal = qt.pyqtSignal()
     emit_all_signal = qt.pyqtSignal(object)
@@ -729,8 +749,8 @@ class FileTreeEventHandler(watchdog.events.FileSystemEventHandler, qt.QObject):
     emit_timer_constant = 300
 
     def __init__(self, initial_directory):
-        watchdog.events.FileSystemEventHandler.__init__(self)
         qt.QObject.__init__(self)
+        self.watchdog_handler = _FileTreeWatchdogHandler(self)
 
         self.__base_directory = initial_directory
 

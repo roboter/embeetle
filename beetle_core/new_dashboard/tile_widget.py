@@ -78,7 +78,7 @@ if TYPE_CHECKING:
     import gui.forms.homewindow
 
 
-class Tile(widget_cleanup.WidgetCleaner, qt.QFrame):
+class Tile(qt.QFrame, widget_cleanup.WidgetCleaner):
     """A draggable tile for the dashboard.
 
     The tile can be dragged up and down within its container but not between
@@ -265,7 +265,7 @@ class Tile(widget_cleanup.WidgetCleaner, qt.QFrame):
         return
 
 
-class TileDropIndicator(widget_cleanup.WidgetCleaner, qt.QFrame):
+class TileDropIndicator(qt.QFrame, widget_cleanup.WidgetCleaner):
     """A visual indicator for the drop position."""
 
     def __init__(self, parent: qt.QWidget) -> None:
@@ -301,7 +301,7 @@ class TileDropIndicator(widget_cleanup.WidgetCleaner, qt.QFrame):
         return
 
 
-class TileContainer(widget_cleanup.WidgetCleaner, qt.QFrame):
+class TileContainer(qt.QFrame, widget_cleanup.WidgetCleaner):
     """Container for a group of related tiles.
 
     This is the main user-facing widget for creating tile sections in the
@@ -917,8 +917,8 @@ class TileContainer(widget_cleanup.WidgetCleaner, qt.QFrame):
 
 
 class TileTabWidget(
-    widget_cleanup.WidgetCleaner,
     qt.QStackedWidget,
+    widget_cleanup.WidgetCleaner,
     gui.templates.baseobject.BaseObject,
 ):
     """Base widget that serves as a container for the tile system."""

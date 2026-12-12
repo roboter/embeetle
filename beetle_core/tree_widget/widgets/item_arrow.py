@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 from various.kristofstuff import *
 
 
-class ItemArrow(_cm_widget_.ItemWidget, qt.QPushButton):
+class ItemArrow(qt.QPushButton, _cm_widget_.ItemWidget):
     leftclick_signal = qt.pyqtSignal(str, object)  # (key, event)
     ctrl_leftclick_signal = qt.pyqtSignal(str, object)  # (key, event)
     rightclick_signal = qt.pyqtSignal(str, object)  # (key, event)
@@ -62,7 +62,7 @@ class ItemArrow(_cm_widget_.ItemWidget, qt.QPushButton):
             qt.QPushButton.__init__(
                 self,
             )
-        _cm_widget_.ItemWidget.__init__(
+        _cm_widget_.ItemWidget._init_item_widget(
             self,
             key="itemArrow",
             owner=owner,

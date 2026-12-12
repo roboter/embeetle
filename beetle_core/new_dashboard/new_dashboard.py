@@ -63,7 +63,7 @@ class CommandTile(new_dashboard.tile_widget.Tile):
     display
     """
 
-    class ClickableCommandLbl(widget_cleanup.WidgetCleaner, qt.QLabel):
+    class ClickableCommandLbl(qt.QLabel, widget_cleanup.WidgetCleaner):
         """A clickable label for those parts of a command between angled
         brackets.
         """
@@ -97,7 +97,7 @@ class CommandTile(new_dashboard.tile_widget.Tile):
                 self.clicked.emit(self.text())
             return super().mousePressEvent(event)
 
-    class RegularCommandLbl(widget_cleanup.WidgetCleaner, qt.QLabel):
+    class RegularCommandLbl(qt.QLabel, widget_cleanup.WidgetCleaner):
         """A regular label for the regular parts of a command"""
 
         def __init__(self, text: str, parent: qt.QWidget = None) -> None:
@@ -297,7 +297,7 @@ class CommandTile(new_dashboard.tile_widget.Tile):
 class ToolPlaceholderTile(new_dashboard.tile_widget.Tile):
     """Implementation for tiles representing tools"""
 
-    class ClickableNameLbl(widget_cleanup.WidgetCleaner, qt.QLabel):
+    class ClickableNameLbl(qt.QLabel, widget_cleanup.WidgetCleaner):
         """A clickable label for the name of this Tile"""
 
         clicked = qt.pyqtSignal(str)
@@ -569,7 +569,7 @@ class ToolPlaceholderTile(new_dashboard.tile_widget.Tile):
 class PathPlaceholderTile(new_dashboard.tile_widget.Tile):
     """Implementation for tiles representing placeholders with name and value."""
 
-    class ClickableNameLbl(widget_cleanup.WidgetCleaner, qt.QLabel):
+    class ClickableNameLbl(qt.QLabel, widget_cleanup.WidgetCleaner):
         """A clickable label for the name of this Tile"""
 
         clicked = qt.pyqtSignal(str)
@@ -723,7 +723,7 @@ class PathPlaceholderTile(new_dashboard.tile_widget.Tile):
 class EnvTile(new_dashboard.tile_widget.Tile):
     """Implementation for tiles representing environment variables"""
 
-    class ClickableNameLbl(widget_cleanup.WidgetCleaner, qt.QLabel):
+    class ClickableNameLbl(qt.QLabel, widget_cleanup.WidgetCleaner):
         """A clickable label for the name of this Tile"""
 
         clicked = qt.pyqtSignal(str)

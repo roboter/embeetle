@@ -437,7 +437,7 @@ def get_remote_embeetle_version(callback: Optional[Callable]) -> None:
         func=functions.get_embeetle_version,
         url=version_url,
         max_retries=2,
-        timeout=3,
+        timeout=15,
     )
     return
 
@@ -458,7 +458,7 @@ def get_remote_embeetle_builddate(callback: Optional[Callable]) -> None:
         func=functions.get_embeetle_builddate,
         url=f"{get_base_url_wfb()}/downloads/{os_checker.get_os()}/embeetle/beetle_core/version.txt",
         max_retries=2,
-        timeout=3,
+        timeout=15,
     )
     return
 
@@ -529,7 +529,7 @@ def get_remote_beetle_projlist(callback: Optional[Callable]) -> None:
     #         func=functions.get_json_dictionary,
     #         url=f"{get_base_url_wfb()}/downloads/projects_m{version}/project_list.json?key = {key}",
     #         max_retries=2,
-    #         timeout=3,
+    #         timeout=15,
     #     )
     #     return
 
@@ -543,7 +543,7 @@ def get_remote_beetle_projlist(callback: Optional[Callable]) -> None:
         func=functions.get_json_dictionary,
         url=proj_list_url,
         max_retries=2,
-        timeout=3,
+        timeout=15,
     )
     return
 

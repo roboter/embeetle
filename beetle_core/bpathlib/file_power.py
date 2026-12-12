@@ -63,11 +63,8 @@ def get_sevenzip_abspath() -> str:
             data.sys_bin,
             "7za.exe",
         ).replace("\\", "/")
-    elif os_checker.is_os_with_arch("linux-x86_64"):
-        __sevenzip_abspath_cache = os.path.join(
-            data.sys_bin,
-            "7zzs",
-        ).replace("\\", "/")
+    elif os_checker.is_os("linux"):
+        __sevenzip_abspath_cache = "/usr/bin/7za"
     elif os_checker.is_os_with_arch("macos-x86_64"):
         __sevenzip_abspath_cache = os.path.join(
             data.sys_bin,

@@ -33,8 +33,8 @@ from various.kristofstuff import *
 # %                                                                                                %#
 
 
-class ContextMenuComp(object):
-    def __init__(
+class ContextMenuComp(qt.QObject):
+    def _init_context_menu_comp(
         self,
         contextmenu_root: ContextMenuRoot,
         parent: ContextMenuNode,
@@ -184,7 +184,7 @@ class ContextMenuComp(object):
 # %                                                                                                %#
 
 
-class ContextMenuNode(ContextMenuComp, gui.templates.basemenu.BaseMenu):
+class ContextMenuNode(gui.templates.basemenu.BaseMenu, ContextMenuComp):
     def __init__(
         self,
         contextmenu_root: ContextMenuRoot,
@@ -235,7 +235,7 @@ class ContextMenuNode(ContextMenuComp, gui.templates.basemenu.BaseMenu):
             if iconpath is not None
             else nop()
         )
-        ContextMenuComp.__init__(
+        ContextMenuComp._init_context_menu_comp(
             self,
             contextmenu_root,
             parent,
@@ -453,7 +453,7 @@ class ContextMenuNode(ContextMenuComp, gui.templates.basemenu.BaseMenu):
 # %                                                                                                %#
 
 
-class ContextMenuLeaf(ContextMenuComp, qt.QWidgetAction):
+class ContextMenuLeaf(qt.QWidgetAction, ContextMenuComp):
     def __init__(
         self,
         contextmenu_root: ContextMenuRoot,
@@ -506,7 +506,7 @@ class ContextMenuLeaf(ContextMenuComp, qt.QWidgetAction):
         self._lyt.addWidget(self._btn) if self._btn is not None else nop()
         self._lyt.addWidget(self._lbl) if self._lbl is not None else nop()
         self.setDefaultWidget(self._frm)
-        ContextMenuComp.__init__(
+        ContextMenuComp._init_context_menu_comp(
             self,
             contextmenu_root,
             parent,
@@ -564,7 +564,7 @@ class ContextMenuLeaf(ContextMenuComp, qt.QWidgetAction):
 # %                                                                                                %#
 
 
-class ContextMenuTopleaf(ContextMenuComp, qt.QAction):
+class ContextMenuTopleaf(qt.QAction, ContextMenuComp):
     def __init__(
         self,
         contextmenu_root: ContextMenuRoot,
@@ -590,7 +590,7 @@ class ContextMenuTopleaf(ContextMenuComp, qt.QAction):
             f"{text}",
             parent,
         )
-        ContextMenuComp.__init__(
+        ContextMenuComp._init_context_menu_comp(
             self,
             contextmenu_root,
             parent,

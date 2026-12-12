@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 from various.kristofstuff import *
 
 
-class ItemActionInnerBtn(_cm_widget_.ItemWidget, qt.QPushButton):
+class ItemActionInnerBtn(qt.QPushButton, _cm_widget_.ItemWidget):
     leftclick_signal = qt.pyqtSignal(str, object)  # (key, event)
     ctrl_leftclick_signal = qt.pyqtSignal(str, object)  # (key, event)
     rightclick_signal = qt.pyqtSignal(str, object)  # (key, event)
@@ -50,7 +50,7 @@ class ItemActionInnerBtn(_cm_widget_.ItemWidget, qt.QPushButton):
     ) -> None:
         """"""
         qt.QPushButton.__init__(self)
-        _cm_widget_.ItemWidget.__init__(
+        _cm_widget_.ItemWidget._init_item_widget(
             self,
             key="itemActionBtn",
             owner=owner,
@@ -58,7 +58,7 @@ class ItemActionInnerBtn(_cm_widget_.ItemWidget, qt.QPushButton):
         return
 
 
-class ItemActionBtn(_cm_widget_.ItemWidget, qt.QFrame):
+class ItemActionBtn(qt.QFrame, _cm_widget_.ItemWidget):
     leftclick_signal = qt.pyqtSignal(str, object)  # (key, event)
     ctrl_leftclick_signal = qt.pyqtSignal(str, object)  # (key, event)
     rightclick_signal = qt.pyqtSignal(str, object)  # (key, event)
@@ -91,7 +91,7 @@ class ItemActionBtn(_cm_widget_.ItemWidget, qt.QFrame):
         # you pass this ItemActionBtn() instance to the ContextMenuRoot()'s set_owner()
         # method. Within that method, the key 'ItemActionBtn' gets saved as the
         # toplevel key for that popup.
-        _cm_widget_.ItemWidget.__init__(
+        _cm_widget_.ItemWidget._init_item_widget(
             self,
             key="itemActionBtn",
             owner=owner,

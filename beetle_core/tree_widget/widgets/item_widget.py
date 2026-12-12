@@ -26,8 +26,39 @@ if TYPE_CHECKING:
 from various.kristofstuff import *
 
 
-class ItemWidget(object):
+class ItemWidget(qt.QObject):
     cache = []
+
+    _QT_OVERRIDE_METHODS = (
+        "mousePressEvent",
+        "mouseReleaseEvent",
+        "mouseMoveEvent",
+        "dragEnterEvent",
+        "dragLeaveEvent",
+        "dropEvent",
+        "keyPressEvent",
+        "keyReleaseEvent",
+        "focusInEvent",
+        "focusOutEvent",
+    )
+
+    def __init_subclass__(cls, **kwargs) -> None:
+        super().__init_subclass__(**kwargs)
+        if ItemWidget in cls.__bases__:
+            for m in ItemWidget._QT_OVERRIDE_METHODS:
+                if m not in cls.__dict__:
+                    setattr(cls, m, getattr(ItemWidget, m))
+
+    @classmethod
+    def _qt_widget_base(cls):
+        for b in cls.__mro__:
+            if (
+                b is not ItemWidget
+                and issubclass(b, qt.QWidget)
+                and not issubclass(b, ItemWidget)
+            ):
+                return b
+        return qt.QWidget
     "leftclick_signal       = pyqtSignal(str, object)"  # (key, event)
     "ctrl_leftclick_signal  = pyqtSignal(str, object)"  # (key, event)
     "rightclick_signal      = pyqtSignal(str, object)"  # (key, event)
@@ -44,7 +75,7 @@ class ItemWidget(object):
         """"""
         ItemWidget.cache.remove(self)
 
-    def __init__(
+    def _init_item_widget(
         self,
         key: str,
         owner: _cm_.Item,
@@ -85,7 +116,7 @@ class ItemWidget(object):
     @qt.pyqtSlot(qt.QMouseEvent)
     def mousePressEvent(self, event: qt.QMouseEvent) -> None:
         """"""
-        super().mousePressEvent(event)  # type: ignore
+        self._qt_widget_base().mousePressEvent(self, event)  # type: ignore
         event.ignore()
         self._dragStartPosition = event.position().toPoint()
         return
@@ -93,7 +124,7 @@ class ItemWidget(object):
     @qt.pyqtSlot(qt.QMouseEvent)
     def mouseReleaseEvent(self, event: qt.QMouseEvent) -> None:
         """"""
-        super().mouseReleaseEvent(event)  # type: ignore
+        self._qt_widget_base().mouseReleaseEvent(self, event)  # type: ignore
         # event.ignore()
 
         if event.button() == qt.Qt.MouseButton.LeftButton:
@@ -112,7 +143,7 @@ class ItemWidget(object):
     def mouseMoveEvent(self, event: qt.QMouseEvent) -> None:
         """"""
         try:
-            super().mouseMoveEvent(event)  # type: ignore
+            self._qt_widget_base().mouseMoveEvent(self, event)  # type: ignore
         except:
             pass
         # event.accept()
@@ -150,7 +181,7 @@ class ItemWidget(object):
     def dragEnterEvent(self, event: qt.QDragEnterEvent) -> None:
         event.acceptProposedAction()
         # event.accept()
-        super().dragEnterEvent(event)  # type: ignore
+        self._qt_widget_base().dragEnterEvent(self, event)  # type: ignore
         # if event.mimeData().hasFormat('text/plain'):
         self.dragenter_signal.emit(self._key, event, event.mimeData().text())  # type: ignore
         return
@@ -158,7 +189,7 @@ class ItemWidget(object):
     @qt.pyqtSlot(qt.QDragLeaveEvent)
     def dragLeaveEvent(self, event: qt.QDragLeaveEvent) -> None:
         event.accept()
-        super().dragLeaveEvent(event)  # type: ignore
+        self._qt_widget_base().dragLeaveEvent(self, event)  # type: ignore
         self.dragleave_signal.emit(self._key, event)  # type: ignore
         return
 
@@ -166,7 +197,7 @@ class ItemWidget(object):
     def dropEvent(self, event: qt.QDropEvent) -> None:
         event.acceptProposedAction()
         # event.accept()
-        super().dropEvent(event)  # type: ignore
+        self._qt_widget_base().dropEvent(self, event)  # type: ignore
         # if event.mimeData().hasFormat('text/plain'):
         self.dragdrop_signal.emit(self._key, event, event.mimeData().text())  # type: ignore
         return
@@ -175,7 +206,7 @@ class ItemWidget(object):
     def keyPressEvent(self, event: qt.QKeyEvent) -> None:
         """"""
         event.accept()
-        super().keyPressEvent(event)  # type: ignore
+        self._qt_widget_base().keyPressEvent(self, event)  # type: ignore
         self.keypress_signal.emit(self._key, event)  # type: ignore
         return
 
@@ -183,7 +214,7 @@ class ItemWidget(object):
     def keyReleaseEvent(self, event: qt.QKeyEvent) -> None:
         """"""
         event.accept()
-        super().keyReleaseEvent(event)  # type: ignore
+        self._qt_widget_base().keyReleaseEvent(self, event)  # type: ignore
         self.keyrelease_signal.emit(self._key, event)  # type: ignore
         return
 
@@ -191,7 +222,7 @@ class ItemWidget(object):
     def focusInEvent(self, event: qt.QFocusEvent) -> None:
         """"""
         event.accept()
-        super().focusInEvent(event)  # type: ignore
+        self._qt_widget_base().focusInEvent(self, event)  # type: ignore
         self.focusin_signal.emit(self._key, event)  # type: ignore
         return
 
@@ -199,7 +230,7 @@ class ItemWidget(object):
     def focusOutEvent(self, event: qt.QFocusEvent) -> None:
         """"""
         event.accept()
-        super().focusOutEvent(event)  # type: ignore
+        self._qt_widget_base().focusOutEvent(self, event)  # type: ignore
         self.focusout_signal.emit(self._key, event)  # type: ignore
         return
 

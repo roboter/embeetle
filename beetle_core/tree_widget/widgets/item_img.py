@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 from various.kristofstuff import *
 
 
-class ItemImg(_cm_widget_.ItemWidget, qt.QPushButton):
+class ItemImg(qt.QPushButton, _cm_widget_.ItemWidget):
     leftclick_signal = qt.pyqtSignal(str, object)  # (key, event)
     ctrl_leftclick_signal = qt.pyqtSignal(str, object)  # (key, event)
     rightclick_signal = qt.pyqtSignal(str, object)  # (key, event)
@@ -55,7 +55,7 @@ class ItemImg(_cm_widget_.ItemWidget, qt.QPushButton):
             )
         except Exception as e:
             qt.QPushButton.__init__(self)
-        _cm_widget_.ItemWidget.__init__(
+        _cm_widget_.ItemWidget._init_item_widget(
             self,
             key="itemImg",
             owner=owner,

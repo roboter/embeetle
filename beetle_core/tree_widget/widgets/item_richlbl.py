@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 from various.kristofstuff import *
 
 
-class ItemRichLbl(_cm_widget_.ItemWidget, _buttons_.RichTextPushButton):
+class ItemRichLbl(_buttons_.RichTextPushButton, _cm_widget_.ItemWidget):
     leftclick_signal = qt.pyqtSignal(str, object)  # (key, event)
     ctrl_leftclick_signal = qt.pyqtSignal(str, object)  # (key, event)
     rightclick_signal = qt.pyqtSignal(str, object)  # (key, event)
@@ -51,7 +51,7 @@ class ItemRichLbl(_cm_widget_.ItemWidget, _buttons_.RichTextPushButton):
             )
         except Exception as e:
             _buttons_.RichTextPushButton.__init__(self)
-        _cm_widget_.ItemWidget.__init__(
+        _cm_widget_.ItemWidget._init_item_widget(
             self,
             key="itemRichLbl",
             owner=owner,

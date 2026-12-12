@@ -43,7 +43,16 @@ sys.path.insert(0, ".")
 
 from elftools import __version__
 from elftools.common.exceptions import ELFError
-from elftools.common.utils import bytes2str, iterbytes
+from elftools.common.utils import bytes2str
+
+try:
+    from elftools.common.utils import iterbytes
+except ImportError:
+    # pyelftools >= 0.32 dropped 'iterbytes' (Python 2 compatibility helper).
+    def iterbytes(b):
+        """Iterate over a bytes object, yielding length-1 bytes objects."""
+        return (bytes((x,)) for x in b)
+
 from elftools.elf.elffile import ELFFile
 from elftools.elf.dynamic import DynamicSection, DynamicSegment
 from elftools.elf.enums import ENUM_D_TAG

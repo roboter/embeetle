@@ -69,6 +69,8 @@ def get_arch() -> str:
         raise RuntimeError("32-bit architecture not supported")
     elif __arch in ("arm64", "aarch64"):
         __arch_name_cache = "arm64"
+    elif __arch in ("armv7l", "armhf", "arm"):
+        __arch_name_cache = "armv7l"
     else:
         raise RuntimeError(f"Architecture not supported: {__arch}")
     return __arch_name_cache

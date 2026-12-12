@@ -27,11 +27,36 @@ if TYPE_CHECKING:
 from various.kristofstuff import *
 
 
-class CellWidget(object):
+class CellWidget(qt.QObject):
     """Common implementation for custom widgets that are inserted into the
     library table."""
 
-    def __init__(
+    _QT_OVERRIDE_METHODS = (
+        "mousePressEvent",
+        "enterEvent",
+        "leaveEvent",
+        "sizeHint",
+    )
+
+    def __init_subclass__(cls, **kwargs) -> None:
+        super().__init_subclass__(**kwargs)
+        if CellWidget in cls.__bases__:
+            for m in CellWidget._QT_OVERRIDE_METHODS:
+                if m not in cls.__dict__:
+                    setattr(cls, m, getattr(CellWidget, m))
+
+    @classmethod
+    def _qt_widget_base(cls):
+        for b in cls.__mro__:
+            if (
+                b is not CellWidget
+                and issubclass(b, qt.QWidget)
+                and not issubclass(b, CellWidget)
+            ):
+                return b
+        return qt.QWidget
+
+    def _init_cell_widget(
         self,
         row: int,
         col: int,
@@ -99,7 +124,7 @@ class CellWidget(object):
             w.style().polish(w)
             w.update()
         if e is not None:
-            cast(qt.QWidget, super()).mousePressEvent(e)
+            self._qt_widget_base().mousePressEvent(self, e)
         print(f"clicked on library {q}{self.get_libobj().get_name()}{q}")
         return
 
@@ -120,7 +145,7 @@ class CellWidget(object):
             w.style().polish(w)
             w.update()
         if e is not None:
-            cast(qt.QWidget, super()).enterEvent(e)
+            self._qt_widget_base().enterEvent(self, e)
         return
 
     @qt.pyqtSlot(qt.QEvent)
@@ -142,7 +167,7 @@ class CellWidget(object):
             w.update()
         if e is None:
             return
-        cast(qt.QWidget, super()).leaveEvent(e)
+        self._qt_widget_base().leaveEvent(self, e)
         return
 
     def sizeHint(self) -> qt.QSize:
@@ -153,7 +178,7 @@ class CellWidget(object):
         This method is overridden in sub-sub-class ComboBoxVersionFrm(), because the Advanced-
         ComboBox() doesn't provide a sufficient size hint.
         """
-        size = cast(qt.QWidget, super()).sizeHint()
+        size = self._qt_widget_base().sizeHint(self)
         w = size.width()
         h = size.height()
         # Apply minimal width
@@ -239,7 +264,7 @@ class CellWidget(object):
         return
 
 
-class CellFrm(CellWidget, qt.QFrame):
+class CellFrm(qt.QFrame, CellWidget):
     """
     WARNING: This class doesn't provide the layout yet!
     """
@@ -259,7 +284,7 @@ class CellFrm(CellWidget, qt.QFrame):
             self,
             parent=parent,
         )
-        CellWidget.__init__(
+        CellWidget._init_cell_widget(
             self,
             row=row,
             col=col,
@@ -315,7 +340,7 @@ class CellFrm(CellWidget, qt.QFrame):
         return
 
 
-class CellLabel(CellWidget, qt.QLabel):
+class CellLabel(qt.QLabel, CellWidget):
     """"""
 
     def __init__(
@@ -335,7 +360,7 @@ class CellLabel(CellWidget, qt.QLabel):
             parent=parent,
             text=text,
         )
-        CellWidget.__init__(
+        CellWidget._init_cell_widget(
             self,
             row=row,
             col=col,
@@ -389,7 +414,7 @@ class CellLabel(CellWidget, qt.QLabel):
         return
 
 
-class CellButton(CellWidget, qt.QPushButton):
+class CellButton(qt.QPushButton, CellWidget):
     """"""
 
     def __init__(
@@ -409,7 +434,7 @@ class CellButton(CellWidget, qt.QPushButton):
             self,
             parent=parent,
         )
-        CellWidget.__init__(
+        CellWidget._init_cell_widget(
             self,
             row=row,
             col=col,

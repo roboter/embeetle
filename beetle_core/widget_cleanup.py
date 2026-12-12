@@ -76,7 +76,7 @@ def call_once(method):
     return wrapper
 
 
-class WidgetCleaner:
+class WidgetCleaner(qt.QObject):
     """
     Mix-in that gives a robust, idempotent `self_destruct()`.
 
@@ -185,7 +185,10 @@ class WidgetCleaner:
         try:
             self.disconnect()  # PyQt-style
         except (AttributeError, TypeError):
-            qt.QObject.disconnect(self)  # PySide fallback
+            try:
+                qt.QObject.disconnect(self)  # PySide fallback
+            except (AttributeError, TypeError):
+                pass
 
         # 4. DEPARENT ONESELF
         # -------------------
