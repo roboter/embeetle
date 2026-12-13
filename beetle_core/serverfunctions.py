@@ -656,11 +656,17 @@ def get_remote_beetle_toollist(callback: Optional[Callable]) -> None:
 
     for repo in github_tool_repos:
         kind = repo.upper()
+        owner = (
+            "roboter"
+            if os_arch == "linux-armv7l"
+            and repo in ("flashtool", "build_automation")
+            else "Embeetle"
+        )
         __get_remote_info__(
             callback=lambda rawlist, k=kind: on_repo_assets(k, rawlist),
             func=functions.extract_github_release_assets,
             url=(
-                f"https://api.github.com/repos/Embeetle/{repo}"
+                f"https://api.github.com/repos/{owner}/{repo}"
                 f"/releases/tags/{os_arch}"
             ),
             max_retries=2,
@@ -870,8 +876,14 @@ def get_github_tool_url(remote_uid: str) -> str:
     category = _get_tool_category(remote_uid)
     repo = category.lower()
     os_arch = os_checker.get_os_with_arch()
+    owner = (
+        "roboter"
+        if os_arch == "linux-armv7l"
+        and repo in ("flashtool", "build_automation")
+        else "Embeetle"
+    )
     return (
-        f"https://github.com/Embeetle/{repo}"
+        f"https://github.com/{owner}/{repo}"
         f"/releases/download/{os_arch}/{remote_uid}.7z"
     )
 
