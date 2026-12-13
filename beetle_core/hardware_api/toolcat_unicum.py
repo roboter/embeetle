@@ -21,6 +21,7 @@
 from __future__ import annotations
 from typing import *
 import purefunctions
+import os_checker
 from components.singleton import Unicum
 import hardware_api.segment_unicum as _segment_unicum_
 import fnmatch as _fn_
@@ -128,6 +129,11 @@ class TOOLCAT_UNIC(_segment_unicum_.SEGMENT, metaclass=Unicum):
             return "pymcuprog"
         if "wchisp" in unique_id.lower():
             return "wchisp"
+        if (
+            "udooneo" in unique_id.lower()
+            and "m4uploader" in unique_id.lower()
+        ):
+            return "udooneo-m4uploader"
         if "built-in" in unique_id.lower().replace("_", "-"):
             return "none"
         return unique_id.lower().replace("_", "-").split("-")[0]
@@ -181,6 +187,8 @@ class TOOLCAT_UNIC(_segment_unicum_.SEGMENT, metaclass=Unicum):
 
         # $ BUILD_AUTOMATION
         if self._name_.upper() == "BUILD_AUTOMATION":
+            if os_checker.get_os_with_arch() == "linux-armv7l":
+                return "gnu_make_4.3.0_32b"
             return "gnu_make_4.2.1_64b"
 
         return None

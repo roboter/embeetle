@@ -47,6 +47,7 @@ class Downloader(metaclass=Singleton):
         is_replacement: bool,
         callback: Optional[Callable],
         callbackArg: Any,
+        auto_clean: bool = False,
     ) -> None:
         """Download the beetle tool and put it in the tool_folder, eg:
 
@@ -171,6 +172,9 @@ class Downloader(metaclass=Singleton):
                     return
                 download()
                 return
+            if auto_clean:
+                clean()
+                return
             # $ Switch back to main thread to show
             # $ a dialog window
             _sw_.switch_thread_modern(
@@ -290,6 +294,8 @@ class Downloader(metaclass=Singleton):
                 self.__mini_console.printout("and mail it to:\n", "#ef2929")
                 self.__mini_console.printout("info@embeetle.com\n", "#729fcf")
                 self.__mini_console.printout("\n")
+            if auto_clean and (self.__mini_console is not None):
+                self.__mini_console.close()
             self.download_beetle_tool.invoke_callback_in_origthread(
                 callback,
                 False,

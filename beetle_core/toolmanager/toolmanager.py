@@ -291,6 +291,7 @@ class Toolmanager(metaclass=Singleton):
                 wiz=None,
                 callback=analyze_next,
                 callbackArg=_dirpathIter,
+                interactive=False,
             )
             return
 
@@ -478,6 +479,7 @@ class Toolmanager(metaclass=Singleton):
                 wiz=None,
                 callback=analyze_next,
                 callbackArg=_dirpathIter,
+                interactive=False,
             )
             return
 
@@ -831,6 +833,13 @@ class Toolmanager(metaclass=Singleton):
         finish(new_toollist)
         return
 
+    @staticmethod
+    def _normalize_uid(uid: Optional[str]) -> Optional[str]:
+        """Normalize unique_id for matching ('-' vs '_', case-insensitive)."""
+        if uid is None:
+            return None
+        return uid.lower().replace("-", "_")
+
     def delete_tool_light(
         self,
         unique_id: str,
@@ -854,6 +863,13 @@ class Toolmanager(metaclass=Singleton):
             for _catname_, _tooldict_ in self._tp_nesteddict_.items():
                 for _id, _ in _tooldict_.items():
                     if _id.lower() == unique_id.lower():
+                        del _tooldict_[_id]
+                        finish()
+                        return
+            norm_target = self._normalize_uid(unique_id)
+            for _catname_, _tooldict_ in self._tp_nesteddict_.items():
+                for _id, _ in _tooldict_.items():
+                    if self._normalize_uid(_id) == norm_target:
                         del _tooldict_[_id]
                         finish()
                         return
@@ -990,6 +1006,7 @@ class Toolmanager(metaclass=Singleton):
         wiz: Optional[_wiz_.NewToolWizard],
         callback: Optional[Callable],
         callbackArg: Any,
+        interactive: bool = True,
     ) -> None:
         """Analyze the given tool on the harddrive and create a matching
         ToolmanObj().
@@ -1152,7 +1169,11 @@ class Toolmanager(metaclass=Singleton):
                 )
             assert wiz is None
             unique_id = _toolmanObj.get_unique_id()
-            if any(unique_id == _id for _id in self.list_unique_ids(exekind)):
+            norm_uid = self._normalize_uid(unique_id)
+            if any(
+                norm_uid == self._normalize_uid(_id)
+                for _id in self.list_unique_ids(exekind)
+            ):
                 print(
                     f"INFO: Tool with unique_id = {q}{unique_id}{q} already added."
                 )
@@ -1559,10 +1580,17 @@ class Toolmanager(metaclass=Singleton):
             )
             return
 
-        toolmanObj.refresh_version_info(
-            callback=check_tool_version,
-            callbackArg=toolmanObj,
-        )
+        extractor = data.toolversion_extractor or _v_.VersionExtractor()
+        prev_override = getattr(extractor, "_interactive_override", None)
+        if not interactive:
+            extractor._interactive_override = False
+        try:
+            toolmanObj.refresh_version_info(
+                callback=check_tool_version,
+                callbackArg=toolmanObj,
+            )
+        finally:
+            extractor._interactive_override = prev_override
         return
 
     def list_unique_ids(self, cat_name: str) -> List[str]:
@@ -1589,37 +1617,33 @@ class Toolmanager(metaclass=Singleton):
             for uid, toolmanObj in _tooldict_.items():
                 if uid.lower() == unique_id.lower():
                     return toolmanObj
+        norm_target = self._normalize_uid(unique_id)
+        for _catname_, _tooldict_ in self._tp_nesteddict_.items():
+            for uid, toolmanObj in _tooldict_.items():
+                if self._normalize_uid(uid) == norm_target:
+                    return toolmanObj
         return None
 
     def get_abspath(self, unique_id: str) -> Optional[str]:
         """Get abspath from the given unique_id."""
-        if unique_id is None:
-            return None
-        for _catname_, _tooldict_ in self._tp_nesteddict_.items():
-            for uid, toolmanObj in _tooldict_.items():
-                if uid.lower() == unique_id.lower():
-                    return toolmanObj.get_abspath()
+        toolmanObj = self.get_toolmanobj(unique_id)
+        if toolmanObj is not None:
+            return toolmanObj.get_abspath()
         return None
 
     def get_toolfolder(self, unique_id: str) -> Optional[str]:
         """Get tool folder from the given unique_id."""
-        if unique_id is None:
-            return None
-        for _catname_, _tooldict_ in self._tp_nesteddict_.items():
-            for uid, toolmanObj in _tooldict_.items():
-                if uid.lower() == unique_id.lower():
-                    return toolmanObj.get_toolfolder()
+        toolmanObj = self.get_toolmanobj(unique_id)
+        if toolmanObj is not None:
+            return toolmanObj.get_toolfolder()
         return None
 
     def get_toolprefix(self, unique_id: str) -> Optional[str]:
         """Get toolprefix from the given unique_id."""
-        if unique_id is None:
-            return None
-        for _catname_, _tooldict_ in self._tp_nesteddict_.items():
-            for _id, toolmanObj in _tooldict_.items():
-                if _id.lower() == unique_id.lower():
-                    assert _catname_.lower() == "compiler_toolchain"
-                    return toolmanObj.get_toolprefix()
+        toolmanObj = self.get_toolmanobj(unique_id)
+        if toolmanObj is not None:
+            assert toolmanObj.get_category().lower() == "compiler_toolchain"
+            return toolmanObj.get_toolprefix()
         return None
 
     def is_external(
@@ -1630,23 +1654,17 @@ class Toolmanager(metaclass=Singleton):
         if unique_id is None:
             return True
         if isinstance(unique_id, str):
-            for _catname_, _tooldict_ in self._tp_nesteddict_.items():
-                for uid, toolmanObj in _tooldict_.items():
-                    if (
-                        (uid is not None)
-                        and (uid.lower() != "none")
-                        and (unique_id is not None)
-                        and (unique_id.lower() != "none")
-                        and (uid.lower() == unique_id.lower())
+            if unique_id.lower() != "none":
+                toolmanObj = self.get_toolmanobj(unique_id)
+                if toolmanObj is not None:
+                    if (toolmanObj.get_abspath() is None) or (
+                        toolmanObj.get_abspath().lower() == "none"
                     ):
-                        if (toolmanObj.get_abspath() is None) or (
-                            toolmanObj.get_abspath().lower() == "none"
-                        ):
-                            return True
-                        return (
-                            data.beetle_tools_directory
-                            not in toolmanObj.get_abspath()
-                        )
+                        return True
+                    return (
+                        data.beetle_tools_directory
+                        not in toolmanObj.get_abspath()
+                    )
             # not found
             return True
         elif isinstance(unique_id, _tool_obj_.ToolmanObj) or isinstance(
@@ -1697,29 +1715,23 @@ class Toolmanager(metaclass=Singleton):
             return False
 
         if isinstance(unique_id, str):
-            for _catname_, _tooldict_ in self._tp_nesteddict_.items():
-                for uid, toolmanObj in _tooldict_.items():
-                    if (
-                        (uid is not None)
-                        and (uid.lower() != "none")
-                        and (unique_id is not None)
-                        and (unique_id.lower() != "none")
-                        and (uid.lower() == unique_id.lower())
-                    ):
-                        abspath = toolmanObj.get_abspath()
-                        exepath = None
-                        if (abspath is None) or (abspath.lower() == "none"):
-                            return False
-                        if not os.path.isfile(abspath):
-                            (
-                                exekind,
-                                exepath,
-                            ) = _v_.VersionExtractor().extract_executable(
-                                dirpath=abspath
-                            )
-                        else:
-                            exepath = abspath
-                        return onpath(exepath)
+            if unique_id.lower() != "none":
+                toolmanObj = self.get_toolmanobj(unique_id)
+                if toolmanObj is not None:
+                    abspath = toolmanObj.get_abspath()
+                    exepath = None
+                    if (abspath is None) or (abspath.lower() == "none"):
+                        return False
+                    if not os.path.isfile(abspath):
+                        (
+                            exekind,
+                            exepath,
+                        ) = _v_.VersionExtractor().extract_executable(
+                            dirpath=abspath
+                        )
+                    else:
+                        exepath = abspath
+                    return onpath(exepath)
             # not found
             return False
 
@@ -1749,16 +1761,10 @@ class Toolmanager(metaclass=Singleton):
             return "icons/dialog/help.png"
 
         # $ Check for a match in the nested dictionary
-        for _catname_, _tooldict_ in self._tp_nesteddict_.items():
-            for uid, toolmanObj in _tooldict_.items():
-                if (
-                    (uid is not None)
-                    and (uid.lower() != "none")
-                    and (unique_id is not None)
-                    and (unique_id.lower() != "none")
-                    and (uid.lower() == unique_id.lower())
-                ):
-                    return toolmanObj.get_unique_id_iconpath()
+        if unique_id.lower() != "none":
+            toolmanObj = self.get_toolmanobj(unique_id)
+            if toolmanObj is not None:
+                return toolmanObj.get_unique_id_iconpath()
 
         # $ Check for a match in the 'uid_pattern' from the tool categories
         for toolcat_name in _hardware_api_.HardwareDB().list_toolcat_unicums():
@@ -1784,17 +1790,19 @@ class Toolmanager(metaclass=Singleton):
         """Check if unique_id exists in the nested dictionary."""
         if unique_id is None:
             return False
+        norm_target = self._normalize_uid(unique_id)
         for _catname_, _tooldict_ in self._tp_nesteddict_.items():
             for uid, toolmanObj in _tooldict_.items():
-                if uid.lower() == unique_id.lower():
+                norm_uid = self._normalize_uid(uid)
+                if norm_uid == norm_target:
                     return True
                 if not bitness_matters:
                     _id_ = ""
-                    if uid.endswith("_32b"):
-                        _id_ = uid[0:-4] + "_64b"
-                    elif uid.endswith("_64b"):
-                        _id_ = uid[0:-4] + "_32b"
-                    if _id_.lower() == unique_id.lower():
+                    if norm_uid.endswith("_32b"):
+                        _id_ = norm_uid[0:-4] + "_64b"
+                    elif norm_uid.endswith("_64b"):
+                        _id_ = norm_uid[0:-4] + "_32b"
+                    if _id_ == norm_target:
                         return True
         return False
 
@@ -1806,15 +1814,20 @@ class Toolmanager(metaclass=Singleton):
             for uid, toolmanObj in _tooldict_.items():
                 if uid.lower() == unique_id.lower():
                     return uid
+        norm_target = self._normalize_uid(unique_id)
         for _catname_, _tooldict_ in self._tp_nesteddict_.items():
             for uid, toolmanObj in _tooldict_.items():
-                assert uid.lower() != unique_id.lower()
+                if self._normalize_uid(uid) == norm_target:
+                    return uid
+        for _catname_, _tooldict_ in self._tp_nesteddict_.items():
+            for uid, toolmanObj in _tooldict_.items():
+                norm_uid = self._normalize_uid(uid)
                 _id_ = ""
-                if uid.endswith("_32b"):
-                    _id_ = uid[0:-4] + "_64b"
-                elif uid.endswith("_64b"):
-                    _id_ = uid[0:-4] + "_32b"
-                if _id_.lower() == unique_id.lower():
+                if norm_uid.endswith("_32b"):
+                    _id_ = norm_uid[0:-4] + "_64b"
+                elif norm_uid.endswith("_64b"):
+                    _id_ = norm_uid[0:-4] + "_32b"
+                if _id_ == norm_target:
                     return uid
         return None
 
@@ -2009,12 +2022,13 @@ class Toolmanager(metaclass=Singleton):
         def has_overlap(unique_id):
             found1 = False
             found2 = False
+            norm_target = self._normalize_uid(unique_id)
             for _tooldict in toollist1:
-                if _tooldict["unique_id"].lower() == unique_id:
+                if self._normalize_uid(_tooldict["unique_id"]) == norm_target:
                     found1 = True
                     break
             for _tooldict in toollist2:
-                if _tooldict["unique_id"].lower() == unique_id:
+                if self._normalize_uid(_tooldict["unique_id"]) == norm_target:
                     found2 = True
                     break
             if found1 and found2:
@@ -2043,12 +2057,13 @@ class Toolmanager(metaclass=Singleton):
             return False
         if (id1.lower() == "none") or (id2.lower() == "none"):
             return False
-        if id1.lower() == id2.lower():
+        n1 = self._normalize_uid(id1)
+        n2 = self._normalize_uid(id2)
+        if n1 == n2:
             return True
-        if id1.lower()[0:-4] + "_32b" == id2.lower():
-            return True
-        if id1.lower()[0:-4] + "_64b" == id2.lower():
-            return True
+        if n1.endswith(("_32b", "_64b")) and n2.endswith(("_32b", "_64b")):
+            if n1[0:-4] == n2[0:-4]:
+                return True
         return False
 
     def wizard_download_tool(
@@ -2057,6 +2072,8 @@ class Toolmanager(metaclass=Singleton):
         parent_folder: str,
         callback: Optional[Callable],
         callbackArg: Any,
+        interactive: bool = True,
+        auto_clean: bool = False,
     ) -> None:
         """Download remote tool and add it to the Toolmanager().
 
@@ -2113,6 +2130,7 @@ class Toolmanager(metaclass=Singleton):
                 tool_url=tool_url,
                 tool_folder=tool_folder,
                 is_replacement=True,
+                auto_clean=auto_clean,
                 callback=finish_download,
                 callbackArg=None,
             )
@@ -2128,14 +2146,19 @@ class Toolmanager(metaclass=Singleton):
             assert is_replacement == False
             nonlocal tool_folder
             if not os.path.isdir(parent_folder):
-                abort(
-                    f"wizard_download_tool().start_hdd_tool_addition()<br>"
-                    f"<br>"
-                    f"The target directory you selected doesn{q}t exist:<br>"
-                    f"<span style={dq}color:{q}#3465a4{q}{dq}>&nbsp;&nbsp;&nbsp;&nbsp;"
-                    f"{q}{parent_folder}{q}</span><br>"
-                )
-                return
+                try:
+                    os.makedirs(parent_folder, exist_ok=True)
+                except Exception as e:
+                    abort(
+                        f"wizard_download_tool().start_hdd_tool_addition()<br>"
+                        f"<br>"
+                        f"Cannot create target directory:<br>"
+                        f"<span style={dq}color:{q}#3465a4{q}{dq}>"
+                        f"&nbsp;&nbsp;&nbsp;&nbsp;"
+                        f"{q}{parent_folder}{q}</span><br>"
+                        f"{e}"
+                    )
+                    return
             tool_folder = _pp_.rel_to_abs(
                 rootpath=parent_folder, relpath=remote_uid
             )
@@ -2143,6 +2166,7 @@ class Toolmanager(metaclass=Singleton):
                 tool_url=tool_url,
                 tool_folder=tool_folder,
                 is_replacement=False,
+                auto_clean=auto_clean,
                 callback=finish_download,
                 callbackArg=None,
             )
@@ -2188,6 +2212,7 @@ class Toolmanager(metaclass=Singleton):
                 wiz=None,
                 callback=finish,
                 callbackArg=None,
+                interactive=interactive,
             )
             return
 
@@ -2197,17 +2222,25 @@ class Toolmanager(metaclass=Singleton):
                     f"[startup] toolmanager.py -> wizard_download_tool().abort()"
                 )
             assert threading.current_thread() is threading.main_thread()
-            gui.dialogs.popupdialog.PopupDialog.ok(
-                title_text="ERROR",
-                icon_path="icons/dialog/warning.png",
-                text=str(
-                    f"ERROR:<br>"
-                    f"Adding tool failed:<br>"
-                    f'<span style="color:#3465a4">{q}{remote_uid}{q}</span><br>'
-                    f"<br>"
-                    f"{reason}"
-                ),
-            )
+            if interactive:
+                gui.dialogs.popupdialog.PopupDialog.ok(
+                    title_text="ERROR",
+                    icon_path="icons/dialog/warning.png",
+                    text=str(
+                        f"ERROR:<br>"
+                        f"Adding tool failed:<br>"
+                        f'<span style="color:#3465a4">'
+                        f"{q}{remote_uid}{q}</span><br>"
+                        f"<br>"
+                        f"{reason}"
+                    ),
+                )
+            else:
+                purefunctions.printc(
+                    f"\nERROR: Adding tool failed: "
+                    f"{q}{remote_uid}{q}\n{reason}",
+                    color="error",
+                )
             if callback is not None:
                 callback(False, callbackArg)
             return
@@ -2221,15 +2254,16 @@ class Toolmanager(metaclass=Singleton):
             if toolmanObj is None:
                 abort(f"wizard_download_tool().finish(1)<br>")
                 return
-            try:
-                self.send_add_tool_msg(tool_folder)
-            except:
-                traceback.print_exc()
-                abort(
-                    f"wizard_download_tool().finish(2)<br>"
-                    + traceback.format_exc().replace("\n", "<br>")
-                )
-                return
+            if data.main_form is not None:
+                try:
+                    self.send_add_tool_msg(tool_folder)
+                except:
+                    traceback.print_exc()
+                    abort(
+                        f"wizard_download_tool().finish(2)<br>"
+                        + traceback.format_exc().replace("\n", "<br>")
+                    )
+                    return
             if toolmanObj.is_saved():
                 try:
                     self.save_tools()

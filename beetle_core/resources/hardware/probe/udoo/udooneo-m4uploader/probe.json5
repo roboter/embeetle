@@ -6,9 +6,38 @@
     "synonyms":              [],
     "manufacturer":          "udoo",
     "built_in":              true,
-    "transport_protocols":   ["custom", "uart"],
+    "link":                  "https://www.udoo.org/udoo-neo/",
+    "purchase_links": {
+        "farnell": {
+            "order_code":  null,
+            "link_base":   null,
+            "link_suffix": null
+        },
+        "digikey": {
+            "order_code":  null,
+            "link_base":   null,
+            "link_suffix": null
+        },
+        "mouser": {
+            "order_code":  null,
+            "link_base":   null,
+            "link_suffix": null
+        },
+        "lcsc": {
+            "order_code":  null,
+            "link_base":   null,
+            "link_suffix": null
+        }
+    },
     "default_flashtool_uid": "udooneo_m4uploader_1.0.0_32b",
     "flashtool_patterns":    ["*udooneo*m4*"],
+    "transport_protocols":   ["custom", "uart"],
     "needs_serial_port":     true,
-    "link":                  "https://www.udoo.org/udoo-neo/"
+    "can_flash_bootloader":  false,
+    "flash_rules_generator": null,
+    "openocd": {
+        "openocd_probe_cfg_generator": null,
+        "target_file":                 null
+    }
 }
+

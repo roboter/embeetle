@@ -18,8 +18,8 @@
 from __future__ import annotations
 from typing import *
 from components.singleton import Unicum
-import traceback, threading, functools
-import qt, functions, data, purefunctions
+import os, stat, traceback, threading, functools
+import qt, functions, data, purefunctions, os_checker
 import dashboard.items.probe_items.probe_items as _da_probe_items_
 import dashboard.items.probe_items.probe_comportitem as _da_probe_comportitem_
 import project.segments.project_segment as _ps_
@@ -153,7 +153,10 @@ class Probe(_ps_.ProjectSegment):
             except KeyError:
                 previous_comport_name = None
         if previous_comport_name is not None:
-            if previous_comport_name.lower() in ("none", "null"):
+            stripped_comport = str(previous_comport_name).strip()
+            if (stripped_comport == "") or (
+                stripped_comport.lower() in ("none", "null")
+            ):
                 previous_comport_name = None
 
         # & Finish
@@ -220,7 +223,7 @@ class Probe(_ps_.ProjectSegment):
         assert transport_protocol_unicum is not None
         self.__probe_unicum = probe_unicum
         self.__transport_protocol_unicum = transport_protocol_unicum
-        self.__chosen_comport_datastruct: Optional[Dict[str, str]] = None
+        self.__chosen_comport_datastruct: Optional[Dict[str, Any]] = None
         self.__previous_comport_name: Optional[str] = previous_comport_name
         self.__state_dict = {
             "DEVICE": {
@@ -239,6 +242,18 @@ class Probe(_ps_.ProjectSegment):
                 "asterisk": False,
             },
         }
+        if (not is_fake) and self._is_udooneo_m4uploader():
+            serial_port_data = self._refresh_serial_port_data()
+            ttymcc_datastruct = self._find_comport_datastruct(
+                serial_port_data, "/dev/ttyMCC"
+            )
+            if ttymcc_datastruct is not None:
+                if self._is_blank_comport(self.__previous_comport_name) or (
+                    str(self.__previous_comport_name).strip().lower()
+                    == "/dev/ttymcc"
+                ):
+                    self.__previous_comport_name = "/dev/ttyMCC"
+                    self.__chosen_comport_datastruct = ttymcc_datastruct
 
         # & History
         if not is_fake:
@@ -442,6 +457,15 @@ class Probe(_ps_.ProjectSegment):
         self.__state_dict["TRANSPORT_PROTOCOL"][
             "error"
         ] = transport_protocol_err
+        if not self.is_fake():
+            needs_serial = bool(
+                self.__probe_unicum.get_probe_dict().get(
+                    "needs_serial_port", False
+                )
+            )
+            self.__state_dict["COMPORT"]["error"] = needs_serial and (
+                self.__chosen_comport_datastruct is None
+            )
         if project_report is not None:
             project_report["probe_report"]["DEVICE"]["error"] = device_err
             project_report["probe_report"]["TRANSPORT_PROTOCOL"][
@@ -529,14 +553,35 @@ class Probe(_ps_.ProjectSegment):
         def show_comport(*args) -> None:
             "[dashboard only]"
             assert not is_fake
-            try:
-                data.main_form.serial_port.setVisible(True)  # type: ignore
-            except:
-                traceback.print_exc()
+            if (
+                (data.main_form is not None)
+                and hasattr(data.main_form, "serial_port")
+                and (data.main_form.serial_port is not None)
+            ):
+                try:
+                    data.main_form.serial_port.setVisible(True)  # type: ignore
+                except:
+                    traceback.print_exc()
+            serial_port_data = self._refresh_serial_port_data()
             if self.__chosen_comport_datastruct is None:
                 # Try to set the COM-port to the previously selected one, if possible. Otherwise,
                 # take the first available one. This method does not do any refreshment!
-                self.set_comport_name(comport_name=self.__previous_comport_name)
+                if self._is_blank_comport(
+                    self.__previous_comport_name
+                ) and self._can_auto_select_ttymcc(serial_port_data):
+                    self.__previous_comport_name = "/dev/ttyMCC"
+                    self.__chosen_comport_datastruct = (
+                        self._find_comport_datastruct(
+                            serial_port_data, "/dev/ttyMCC"
+                        )
+                    )
+                else:
+                    self.set_comport_name(
+                        comport_name=self.__previous_comport_name
+                    )
+            self.__state_dict["COMPORT"]["error"] = (
+                self.__chosen_comport_datastruct is None
+            )
             if self._v_comportItem is not None:
                 start_refresh(False)
                 return
@@ -918,6 +963,103 @@ class Probe(_ps_.ProjectSegment):
     # % COM-ports                                                                                      %#
     # %                                                                                                %#
 
+    @staticmethod
+    def _is_ttymcc_on_disk() -> bool:
+        """Return True if /dev/ttyMCC exists as a character device on Linux."""
+        if not os_checker.is_os("linux"):
+            return False
+        try:
+            return os.path.exists("/dev/ttyMCC") and stat.S_ISCHR(
+                os.stat("/dev/ttyMCC").st_mode
+            )
+        except OSError:
+            return False
+
+    @staticmethod
+    def _is_blank_comport(comport_name: Optional[str]) -> bool:
+        """Return True when comport_name is None, empty, 'none', or 'null'."""
+        if comport_name is None:
+            return True
+        stripped = str(comport_name).strip()
+        return (stripped == "") or (stripped.lower() in ("none", "null"))
+
+    @classmethod
+    def _refresh_serial_port_data(
+        cls,
+    ) -> Optional[Dict[str, Dict[str, Any]]]:
+        """Refresh data.serial_port_data if empty or missing /dev/ttyMCC when on
+        disk."""
+        serial_port_data = data.serial_port_data
+        needs_refresh = (
+            (serial_port_data is None)
+            or (len(serial_port_data) == 0)
+            or (
+                ("/dev/ttyMCC" not in serial_port_data)
+                and cls._is_ttymcc_on_disk()
+            )
+        )
+        if needs_refresh:
+            serial_port_data = functions.list_serial_ports()
+            if (serial_port_data is None) or (len(serial_port_data) == 0):
+                serial_port_data = None
+            data.serial_port_data = serial_port_data
+        return serial_port_data
+
+    @staticmethod
+    def _find_comport_datastruct(
+        serial_port_data: Optional[Dict[str, Dict[str, Any]]],
+        comport_name: Optional[str],
+    ) -> Optional[Dict[str, Any]]:
+        """Find matching serial port datastruct by key or case-insensitive
+        name."""
+        if (
+            (serial_port_data is None)
+            or (len(serial_port_data) == 0)
+            or (comport_name is None)
+        ):
+            return None
+        if comport_name in serial_port_data:
+            entry = serial_port_data[comport_name]
+            if ("name" not in entry) or (entry["name"] is None):
+                return {**entry, "name": comport_name}
+            return entry
+        target_lower = comport_name.lower()
+        for key, serial_port_dict in serial_port_data.items():
+            entry_name = serial_port_dict.get("name")
+            if (entry_name is not None) and (
+                entry_name.lower() == target_lower
+            ):
+                return serial_port_dict
+            if key.lower() == target_lower:
+                if ("name" not in serial_port_dict) or (
+                    serial_port_dict["name"] is None
+                ):
+                    return {**serial_port_dict, "name": key}
+                return serial_port_dict
+        return None
+
+    def _is_udooneo_m4uploader(self) -> bool:
+        """Return True if this probe is udooneo-m4uploader needing a serial
+        port."""
+        if self.__probe_unicum is None:
+            return False
+        probe_dict = self.__probe_unicum.get_probe_dict()
+        return bool(
+            (probe_dict is not None)
+            and probe_dict.get("needs_serial_port", False)
+            and (self.__probe_unicum.get_name().lower() == "udooneo-m4uploader")
+        )
+
+    def _can_auto_select_ttymcc(
+        self,
+        serial_port_data: Optional[Dict[str, Dict[str, Any]]],
+    ) -> bool:
+        """Return True if udooneo-m4uploader can auto-select /dev/ttyMCC."""
+        return self._is_udooneo_m4uploader() and (
+            self._find_comport_datastruct(serial_port_data, "/dev/ttyMCC")
+            is not None
+        )
+
     def get_comport_name(self) -> Optional[str]:
         """Get the name of the chosen COM-port (eg.
 
@@ -936,34 +1078,23 @@ class Probe(_ps_.ProjectSegment):
         This method does NOT invoke any refreshes!
         """
         assert not self.is_fake()
-        if (comport_name is None) or (comport_name.lower() == "none"):
+        if self._is_blank_comport(comport_name):
             self.__chosen_comport_datastruct = None
             return
 
         # * Acquire serial data
-        serial_port_data = data.serial_port_data
-        if serial_port_data is None:
-            serial_port_data = functions.list_serial_ports()
-            if (serial_port_data is None) or (len(serial_port_data) == 0):
-                serial_port_data = None
-            data.serial_port_data = serial_port_data
+        serial_port_data = self._refresh_serial_port_data()
         if (serial_port_data is None) or (len(serial_port_data) == 0):
             self.__chosen_comport_datastruct = None
             return
 
         # * Make choice
         # Prefer the given name.
-        values_view = serial_port_data.values()
-        for serial_port_dict in values_view:
-            if (
-                ("name" in serial_port_dict)
-                and (serial_port_dict["name"] is not None)
-                and (serial_port_dict["name"].lower() == comport_name.lower())
-            ):
-                self.__chosen_comport_datastruct = serial_port_dict
-                break
+        matched = self._find_comport_datastruct(serial_port_data, comport_name)
+        if matched is not None:
+            self.__chosen_comport_datastruct = matched
         else:
-            value_iterator = iter(values_view)
+            value_iterator = iter(serial_port_data.values())
             try:
                 first_value = next(value_iterator)
                 self.__chosen_comport_datastruct = first_value
@@ -1192,13 +1323,18 @@ class Probe(_ps_.ProjectSegment):
         # * Fill dropdown elements
         dropdown_elements: List[Dict] = []
 
-        # $ Refresh the serial port data only if there is nothing cached
-        serial_port_data = data.serial_port_data
-        if serial_port_data is None:
-            serial_port_data = functions.list_serial_ports()
-            if (serial_port_data is None) or (len(serial_port_data) == 0):
-                serial_port_data = None
-            data.serial_port_data = serial_port_data
+        # $ Refresh the serial port data if empty or /dev/ttyMCC appeared
+        serial_port_data = self._refresh_serial_port_data()
+        if (
+            self.__chosen_comport_datastruct is None
+        ) and self._can_auto_select_ttymcc(serial_port_data):
+            self.__previous_comport_name = "/dev/ttyMCC"
+            self.__chosen_comport_datastruct = self._find_comport_datastruct(
+                serial_port_data, "/dev/ttyMCC"
+            )
+            self.__state_dict["COMPORT"]["error"] = (
+                self.__chosen_comport_datastruct is None
+            )
 
         # $ Build the 'dropdown_elements' dictionary
         black_color = "default"

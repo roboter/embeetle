@@ -17,6 +17,7 @@
 
 import os
 import os.path
+import stat
 import sys
 import errno
 import re
@@ -3766,7 +3767,7 @@ def toolbar_comport_selection_changed_from_to(
     return
 
 
-def list_serial_ports() -> Dict[str, Dict[str, str]]:
+def list_serial_ports() -> Dict[str, Dict[str, Any]]:
     """
     List serial ports in a dictionary, eg:
     {
@@ -3784,7 +3785,7 @@ def list_serial_ports() -> Dict[str, Dict[str, str]]:
         }
     }
     """
-    comport_dict = {}
+    comport_dict: Dict[str, Dict[str, Any]] = {}
     try:
         t0 = time.time()
         for comport in serial.tools.list_ports.comports():
@@ -3806,6 +3807,25 @@ def list_serial_ports() -> Dict[str, Dict[str, str]]:
     except:
         traceback.print_exc()
         comport_dict = {}
+    if os_checker.is_os("linux") and ("/dev/ttyMCC" not in comport_dict):
+        try:
+            if os.path.exists("/dev/ttyMCC") and stat.S_ISCHR(
+                os.stat("/dev/ttyMCC").st_mode
+            ):
+                comport_dict["/dev/ttyMCC"] = {
+                    "name": "/dev/ttyMCC",
+                    "description": "UDOO Neo M4 MCC (/dev/ttyMCC)",
+                    "hwid": "imx_mcc_tty",
+                    "vid": None,
+                    "pid": None,
+                    "serial_number": "n/a",
+                    "location": None,
+                    "manufacturer": "UDOO",
+                    "product": "UDOO Neo M4",
+                    "interface": None,
+                }
+        except OSError:
+            pass
     printc(
         f"\n--------------------------------------------------------------------------------\n"
         f"List serial ports:",

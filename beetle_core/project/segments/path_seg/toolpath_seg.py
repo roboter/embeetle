@@ -28,6 +28,7 @@ import bpathlib.tool_obj as _tool_obj_
 import fnmatch as _fn_
 
 if TYPE_CHECKING:
+    import project.segments.board_seg.board as _board_
     import project.segments.chip_seg.chip as _chip_
     import project.segments.probe_seg.probe as _probe_
     import project.segments.path_seg.treepath_seg as _treepath_seg_
@@ -59,18 +60,26 @@ class ToolpathSeg(_ps_.PathSeg):
     def create_default_ToolpathSeg(
         cls,
         chip: _chip_.Chip,
+        board: Optional[_board_.Board] = None,
+        probe: Optional[_probe_.Probe] = None,
     ) -> ToolpathSeg:
         """Create ToolpathSeg()-instance based on the default tool-unique_ids
         and pass it to the callback."""
         pathdict = {}
+        boardname: Optional[str] = (
+            board.get_name() if board is not None else None
+        )
+        probename: Optional[str] = (
+            probe.get_name() if probe is not None else None
+        )
         for toolcat_unic in _hardware_api_.HardwareDB().list_toolcat_unicums(
             return_unicums=True
         ):
             assert isinstance(toolcat_unic, _toolcat_unicum_.TOOLCAT_UNIC)
             unique_id = toolcat_unic.get_default_unique_id(
-                boardname=None,
+                boardname=boardname,
                 chipname=chip.get_name(),
-                probename=None,
+                probename=probename,
             )
             pathdict[toolcat_unic.get_name()] = unique_id
             continue
@@ -78,6 +87,231 @@ class ToolpathSeg(_ps_.PathSeg):
             is_fake=False,
             pathdict=pathdict,
         )
+
+    @staticmethod
+    def _uids_match(
+        uid1: Optional[str],
+        uid2: Optional[str],
+        ignore_bitness: bool = False,
+    ) -> bool:
+        """Compare two tool unique IDs with case-insensitive '-'/'_'
+        normalization."""
+        if (uid1 is None) or (uid2 is None):
+            return False
+        n1 = uid1.lower().replace("-", "_")
+        n2 = uid2.lower().replace("-", "_")
+        if n1 == n2:
+            return True
+        if ignore_bitness:
+            if n1.endswith(("_32b", "_64b")) and n2.endswith(("_32b", "_64b")):
+                return n1[:-4] == n2[:-4]
+        return False
+
+    @classmethod
+    def find_matching_local_uid(
+        cls,
+        cat_name: str,
+        unique_id: Optional[str],
+    ) -> Optional[str]:
+        """Find a matching installed tool unique_id in data.toolman."""
+        if (unique_id is None) or (unique_id.lower() in ("none", "null", "")):
+            return None
+        if _fn_.fnmatch(name=unique_id.lower(), pat="*built*in*"):
+            return unique_id
+        if data.toolman is None:
+            return None
+        if data.toolman.unique_id_exists(unique_id, bitness_matters=True):
+            return data.toolman.get_matching_unique_id(unique_id)
+        if data.toolman.unique_id_exists(unique_id, bitness_matters=False):
+            return data.toolman.get_matching_unique_id(unique_id)
+        local_ids = data.toolman.list_unique_ids(cat_name)
+        for uid in local_ids:
+            if cls._uids_match(uid, unique_id, ignore_bitness=False):
+                return uid
+        for uid in local_ids:
+            if cls._uids_match(uid, unique_id, ignore_bitness=True):
+                return uid
+        return None
+
+    @classmethod
+    def find_matching_remote_uid(
+        cls,
+        cat_name: str,
+        candidate_uid: Optional[str],
+        remote_toollist: Optional[List[Dict[str, str]]],
+    ) -> Optional[str]:
+        """Find a matching remote tool unique_id in remote_toollist."""
+        if (
+            (candidate_uid is None)
+            or (candidate_uid.lower() in ("none", "null", ""))
+            or (remote_toollist is None)
+        ):
+            return None
+        cat_entries = [
+            td
+            for td in remote_toollist
+            if (td.get("kind") or "").upper() == cat_name.upper()
+        ]
+        for td in cat_entries:
+            uid = td.get("unique_id")
+            if (uid is not None) and (uid.lower() == candidate_uid.lower()):
+                return uid
+        for td in cat_entries:
+            uid = td.get("unique_id")
+            if cls._uids_match(uid, candidate_uid, ignore_bitness=False):
+                return uid
+        for td in cat_entries:
+            uid = td.get("unique_id")
+            if cls._uids_match(uid, candidate_uid, ignore_bitness=True):
+                return uid
+        return None
+
+    @classmethod
+    def resolve_missing_tools_plan(
+        cls,
+        toolpath_seg: ToolpathSeg,
+        chip: Optional[_chip_.Chip],
+        board: Optional[_board_.Board],
+        probe: Optional[_probe_.Probe],
+        project_report: Dict,
+        allow_remote: bool = True,
+    ) -> Tuple[Dict[str, str], List[Tuple[str, str]]]:
+        """Determine missing tool categories that can be resolved locally or
+        downloaded deterministically from remote_toollist.
+
+        Returns (resolved_local_uids, downloads_needed).
+        """
+        resolved_local_uids: Dict[str, str] = {}
+        downloads_needed: List[Tuple[str, str]] = []
+
+        boardname: Optional[str] = (
+            board.get_name() if board is not None else None
+        )
+        chipname: Optional[str] = chip.get_name() if chip is not None else None
+        probename: Optional[str] = (
+            probe.get_name() if probe is not None else None
+        )
+        remote_toollist: Optional[List[Dict[str, str]]] = project_report.get(
+            "remote_toollist"
+        )
+        toolpath_report: Dict[str, Dict[str, Any]] = project_report.get(
+            "toolpath_report", {}
+        )
+
+        for cat in ("BUILD_AUTOMATION", "COMPILER_TOOLCHAIN", "FLASHTOOL"):
+            cur_uid = toolpath_seg.get_unique_id(cat)
+            cur_abspath = toolpath_seg.get_abspath(cat)
+            if (cur_uid is not None) and _fn_.fnmatch(
+                name=cur_uid.lower(), pat="*built*in*"
+            ):
+                continue
+            if (
+                (cur_abspath is not None)
+                and (cur_abspath.lower() != "none")
+                and os.path.exists(cur_abspath)
+            ):
+                continue
+
+            cat_report = toolpath_report.get(cat, {})
+            proj_uid = cat_report.get("proj_uid")
+            if (proj_uid is not None) and (
+                proj_uid.lower() in ("none", "null", "")
+            ):
+                proj_uid = None
+
+            if proj_uid is None:
+                if (
+                    (chipname is None)
+                    or (chipname.lower() in ("none", "custom"))
+                ) and (
+                    (boardname is None)
+                    or (boardname.lower() in ("none", "custom"))
+                ):
+                    continue
+
+            toolcat_unic = _toolcat_unicum_.TOOLCAT_UNIC(cat)
+            default_uid = toolcat_unic.get_default_unique_id(
+                boardname=boardname,
+                chipname=chipname,
+                probename=probename,
+            )
+            if (default_uid is not None) and (
+                default_uid.lower() in ("none", "null", "")
+            ):
+                default_uid = None
+
+            candidate_uid = proj_uid if proj_uid is not None else default_uid
+            if candidate_uid is not None:
+                if _fn_.fnmatch(name=candidate_uid.lower(), pat="*built*in*"):
+                    resolved_local_uids[cat] = candidate_uid
+                    continue
+                local_uid = cls.find_matching_local_uid(cat, candidate_uid)
+                if local_uid is not None:
+                    resolved_local_uids[cat] = local_uid
+                    continue
+
+            if not allow_remote or not remote_toollist:
+                continue
+
+            remote_uid: Optional[str] = None
+            report_remote_uid = cat_report.get("remote_uid")
+            if (report_remote_uid is not None) and (
+                report_remote_uid.lower() not in ("none", "null", "")
+            ):
+                remote_uid = cls.find_matching_remote_uid(
+                    cat, report_remote_uid, remote_toollist
+                )
+
+            if (remote_uid is None) and (candidate_uid is not None):
+                remote_uid = cls.find_matching_remote_uid(
+                    cat, candidate_uid, remote_toollist
+                )
+
+            if (remote_uid is None) and (proj_uid is None):
+                cat_entries = [
+                    td.get("unique_id")
+                    for td in remote_toollist
+                    if (
+                        (td.get("kind") or "").upper() == cat
+                        and td.get("unique_id") is not None
+                    )
+                ]
+                compatible: List[str] = []
+                if cat == "BUILD_AUTOMATION":
+                    compatible = cat_entries
+                elif cat == "COMPILER_TOOLCHAIN":
+                    if (chip is not None) and (
+                        chip.get_name().lower() not in ("none", "custom")
+                    ):
+                        compatible = [
+                            uid
+                            for uid in cat_entries
+                            if chip.is_compatible_with_compiler_uid(uid)
+                        ]
+                elif cat == "FLASHTOOL":
+                    if (probe is not None) and (
+                        probe.get_name().lower() not in ("none", "custom")
+                    ):
+                        compatible = [
+                            uid
+                            for uid in cat_entries
+                            if probe.is_compatible(uid)
+                            and (
+                                (chip is None)
+                                or (
+                                    chip.get_name().lower()
+                                    in ("none", "custom")
+                                )
+                                or chip.is_compatible_with_flashtool(uid)
+                            )
+                        ]
+                if len(compatible) == 1:
+                    remote_uid = compatible[0]
+
+            if remote_uid is not None:
+                downloads_needed.append((cat, remote_uid))
+
+        return resolved_local_uids, downloads_needed
 
     @classmethod
     def create_empty_ToolpathSeg(cls) -> ToolpathSeg:
@@ -98,6 +332,7 @@ class ToolpathSeg(_ps_.PathSeg):
         project_report: Dict,
         callback: Optional[Callable],
         callbackArg: Any,
+        cached_remote_toollist: Optional[List[Dict[str, str]]] = None,
     ) -> None:
         """Load ToolpathSeg()-instance from the given configscript.
 
@@ -165,45 +400,21 @@ class ToolpathSeg(_ps_.PathSeg):
                     ] = None
                     continue
                 # $ proj_uid found in toolman
-                if data.toolman.unique_id_exists(
-                    proj_uid, bitness_matters=False
-                ):
+                matched_local_uid = cls.find_matching_local_uid(
+                    _toolcat_name, proj_uid
+                )
+                if matched_local_uid is not None:
                     project_report["toolpath_report"][_toolcat_name][
                         "proj_uid"
                     ] = proj_uid
                     project_report["toolpath_report"][_toolcat_name][
                         "toolman_uid"
-                    ] = data.toolman.get_matching_unique_id(proj_uid)
-                    if remote_toollist is not None:
-                        found = False
-                        for tooldict in remote_toollist:
-                            if (
-                                tooldict["unique_id"].lower()
-                                == proj_uid.lower()
-                            ):
-                                project_report["toolpath_report"][
-                                    _toolcat_name
-                                ]["remote_uid"] = tooldict["unique_id"]
-                                found = True
-                                break
-                        if not found:
-                            for tooldict in remote_toollist:
-                                if (
-                                    tooldict["unique_id"].lower()[0:-4] + "_32b"
-                                    == proj_uid.lower()
-                                ):
-                                    project_report["toolpath_report"][
-                                        _toolcat_name
-                                    ]["remote_uid"] = tooldict["unique_id"]
-                                    break
-                                if (
-                                    tooldict["unique_id"].lower()[0:-4] + "_64b"
-                                    == proj_uid.lower()
-                                ):
-                                    project_report["toolpath_report"][
-                                        _toolcat_name
-                                    ]["remote_uid"] = tooldict["unique_id"]
-                                    break
+                    ] = matched_local_uid
+                    project_report["toolpath_report"][_toolcat_name][
+                        "remote_uid"
+                    ] = cls.find_matching_remote_uid(
+                        _toolcat_name, proj_uid, remote_toollist
+                    )
                 # $ proj_uid not found in toolman
                 else:
                     project_report["toolpath_report"][_toolcat_name][
@@ -212,35 +423,11 @@ class ToolpathSeg(_ps_.PathSeg):
                     project_report["toolpath_report"][_toolcat_name][
                         "toolman_uid"
                     ] = None
-                    if remote_toollist is not None:
-                        found = False
-                        for tooldict in remote_toollist:
-                            if (
-                                tooldict["unique_id"].lower()
-                                == proj_uid.lower()
-                            ):
-                                project_report["toolpath_report"][
-                                    _toolcat_name
-                                ]["remote_uid"] = tooldict["unique_id"]
-                                break
-                        if not found:
-                            for tooldict in remote_toollist:
-                                if (
-                                    tooldict["unique_id"].lower()[0:-4] + "_32b"
-                                    == proj_uid.lower()
-                                ):
-                                    project_report["toolpath_report"][
-                                        _toolcat_name
-                                    ]["remote_uid"] = tooldict["unique_id"]
-                                    break
-                                if (
-                                    tooldict["unique_id"].lower()[0:-4] + "_64b"
-                                    == proj_uid.lower()
-                                ):
-                                    project_report["toolpath_report"][
-                                        _toolcat_name
-                                    ]["remote_uid"] = tooldict["unique_id"]
-                                    break
+                    project_report["toolpath_report"][_toolcat_name][
+                        "remote_uid"
+                    ] = cls.find_matching_remote_uid(
+                        _toolcat_name, proj_uid, remote_toollist
+                    )
             # * Finish
             toolpath_seg = cls(
                 is_fake=False,
@@ -270,17 +457,9 @@ class ToolpathSeg(_ps_.PathSeg):
                 ] = unique_id
                 continue
 
-            # $ Extracted unique_id NOT recognized
-            if not data.toolman.unique_id_exists(
-                unique_id=unique_id,
-                bitness_matters=False,
-            ):
-                # purefunctions.printc(
-                #     f'WARNING: Loading Project, unique_id {q}{unique_id}{q} is not recognized\n',
-                #     color='warning',
-                # )
-                # Very common situation (eg. starting new project for which you don't have the tools
-                # yet). No need to print a warning each time.
+            # $ Extracted unique_id lookup
+            found_id = cls.find_matching_local_uid(toolcat_name, unique_id)
+            if found_id is None:
                 pathdict[toolcat_name] = None
                 project_report["toolpath_report"][toolcat_name][
                     "proj_uid"
@@ -288,7 +467,6 @@ class ToolpathSeg(_ps_.PathSeg):
                 continue
 
             # $ Extracted unique_id recognized
-            found_id = data.toolman.get_matching_unique_id(unique_id)
             pathdict[toolcat_name] = found_id
             project_report["toolpath_report"][toolcat_name][
                 "proj_uid"
@@ -297,6 +475,9 @@ class ToolpathSeg(_ps_.PathSeg):
         # * Download toollist
         # Normally only needed if problems are detected. But at this point, you don't know that yet
         # (eg. mismatch with chip/probe, ...).
+        if cached_remote_toollist is not None:
+            fill_project_report(cached_remote_toollist)
+            return
         data.toolman.get_remote_beetle_toollist(
             toolcat=None,
             callback=fill_project_report,

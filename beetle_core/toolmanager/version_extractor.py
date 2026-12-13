@@ -41,6 +41,7 @@ from various.kristofstuff import *
 class VersionExtractor(metaclass=Singleton):
     def __init__(self) -> None:
         super().__init__()
+        self._interactive_override: Optional[bool] = None
         return
 
     def is_64bit(self, exepath: str) -> bool:
@@ -62,7 +63,16 @@ class VersionExtractor(metaclass=Singleton):
                 if os.path.isfile(exepath_new):
                     exepath = exepath_new
         with open(exepath, "rb") as f:
-            return f.read(5)[-1] == 2
+            header = f.read(5)
+        if len(header) >= 5 and header[:4] == b"\x7fELF":
+            return header[4] == 2
+        if "_32b" in exepath.lower():
+            return False
+        if "_64b" in exepath.lower():
+            return True
+        if os_checker.get_arch() == "armv7l":
+            return False
+        return False
 
     def get_patterns(self, toolkind: str) -> List[str]:
         """The pattern for a new tool must be added below, but also in
@@ -407,6 +417,7 @@ class VersionExtractor(metaclass=Singleton):
         self,
         exepath: str,
         callback: Optional[Callable],
+        interactive: bool = True,
     ) -> None:
         """Run the executable at 'exepath' with --version flag and extract all
         version info from the stdout and stderr pipes.
@@ -533,6 +544,31 @@ class VersionExtractor(metaclass=Singleton):
                 output_str = output_tuple[1].decode("utf-8", errors="ignore")
             return output_str
 
+        def apply_linux_chmod() -> None:
+            purefunctions.chmod_recursive(
+                dirpath=os.path.dirname(exepath),
+                mode=0o775,
+            )
+            # $ For OpenOCD, also the lib folder must get executable rights!
+            if "openocd" in exepath.lower():
+                binfolder = os.path.dirname(exepath).replace("\\", "/")
+                if binfolder.endswith("/"):
+                    binfolder = binfolder[0:-1]
+                if binfolder.endswith("/bin"):
+                    libfolder = f"{binfolder[0:-3]}lib"
+                    if os.path.isdir(libfolder):
+                        purefunctions.chmod_recursive(
+                            dirpath=libfolder,
+                            mode=0o775,
+                        )
+            return
+
+        effective_interactive = (
+            self._interactive_override
+            if self._interactive_override is not None
+            else interactive
+        )
+
         try:
             # & WINDOWS
             if os_checker.is_os("windows"):
@@ -542,58 +578,58 @@ class VersionExtractor(metaclass=Singleton):
             else:
                 try:
                     version_output = get_raw_output()
-                except:
+                except Exception as first_err:
                     traceback.print_exc()
-                    reply = gui.dialogs.popupdialog.PopupDialog.question(
-                        title_text="File permission error",
-                        icon_path="icons/gen/lock.png",
-                        text=str(
-                            f"You don{q}t have execute-permission on this file:<br>"
-                            f"<span style={dq}color:{q}#3465a4{q}{dq}>"
-                            f"{q}{exepath}{q}</span><br>"
-                            f"Do you want to change the file permissions?<br>"
-                        ),
-                    )
-                    if reply == qt.QMessageBox.StandardButton.Yes:
-                        try:
-                            purefunctions.chmod_recursive(
-                                dirpath=os.path.dirname(exepath),
-                                mode=0o775,
+                    if not effective_interactive:
+                        if isinstance(first_err, PermissionError):
+                            purefunctions.printc(
+                                f"\nINFO: Applying chmod 0o775 on "
+                                f"{q}{exepath}{q} and retrying...",
+                                color="warning",
                             )
-                            # $ For OpenOCD, also the lib folder must get executable rights!
-                            if "openocd" in exepath.lower():
-                                binfolder = os.path.dirname(exepath).replace(
-                                    "\\", "/"
-                                )
-                                if binfolder.endswith("/"):
-                                    binfolder = binfolder[0:-1]
-                                if binfolder.endswith("/bin"):
-                                    libfolder = f"{binfolder[0:-3]}lib"
-                                    if os.path.isdir(libfolder):
-                                        purefunctions.chmod_recursive(
-                                            dirpath=libfolder,
-                                            mode=0o775,
-                                        )
+                            apply_linux_chmod()
                             version_output = get_raw_output()
-                        except Exception as e:
-                            msg = str(e).replace("\n", "<br>")
-                            gui.dialogs.popupdialog.PopupDialog.ok(
-                                title_text="Cannot run executable",
-                                icon_path="icons/dialog/warning.png",
-                                text=str(
-                                    f"Setting the execute-permission on this file failed:<br>"
-                                    f"<span style={dq}color:{q}#3465a4{q}{dq}>"
-                                    f"{q}{exepath}{q}</span><br>"
-                                    f"<br>"
-                                    f"{msg}"
-                                    f"<br>"
-                                ),
-                            )
+                        else:
                             abort()
                             return
                     else:
-                        abort()
-                        return
+                        reply = gui.dialogs.popupdialog.PopupDialog.question(
+                            title_text="File permission error",
+                            icon_path="icons/gen/lock.png",
+                            text=str(
+                                f"You don{q}t have execute-permission on "
+                                f"this file:<br>"
+                                f"<span style={dq}color:{q}#3465a4{q}{dq}>"
+                                f"{q}{exepath}{q}</span><br>"
+                                f"Do you want to change the file "
+                                f"permissions?<br>"
+                            ),
+                        )
+                        if reply == qt.QMessageBox.StandardButton.Yes:
+                            try:
+                                apply_linux_chmod()
+                                version_output = get_raw_output()
+                            except Exception as e:
+                                msg = str(e).replace("\n", "<br>")
+                                gui.dialogs.popupdialog.PopupDialog.ok(
+                                    title_text="Cannot run executable",
+                                    icon_path="icons/dialog/warning.png",
+                                    text=str(
+                                        f"Setting the execute-permission on "
+                                        f"this file failed:<br>"
+                                        f"<span style={dq}color:"
+                                        f"{q}#3465a4{q}{dq}>"
+                                        f"{q}{exepath}{q}</span><br>"
+                                        f"<br>"
+                                        f"{msg}"
+                                        f"<br>"
+                                    ),
+                                )
+                                abort()
+                                return
+                        else:
+                            abort()
+                            return
         except:
             purefunctions.printc(
                 f"\nERROR: Cannot run \n"
@@ -1161,11 +1197,12 @@ class VersionExtractor(metaclass=Singleton):
         exepath: str,
         version_output: str,
     ) -> Dict[str, Union[str, datetime.datetime]]:
-        """Extract version metadata for udooneo-m4uploader / mqx_upload_on_m4SoloX."""
+        """Extract version metadata for udooneo_m4uploader /
+        mqx_upload_on_m4SoloX."""
         name = (
             "mqx_upload_on_m4SoloX"
             if "mqx_upload" in exepath.lower()
-            else "udooneo-m4uploader"
+            else "udooneo_m4uploader"
         )
         version = None
         suffix = None
@@ -1181,13 +1218,27 @@ class VersionExtractor(metaclass=Singleton):
                 f"\nWARNING: Cannot extract version from: {q}{exepath}{q}",
                 color="warning",
             )
+        if version is None:
+            m_path = re.search(
+                r"(?:udooneo[-_]m4uploader|mqx[-_]upload[-_]on[-_]m4solox)[-_]"
+                r"(\d+\.\d+(?:\.\d+)?)",
+                exepath,
+                re.IGNORECASE,
+            )
+            if m_path is not None:
+                version = m_path.group(1)
+            elif "udooneo" in exepath.lower():
+                version = "1.0.0"
         try:
             bitness = "64b" if self.is_64bit(exepath) else "32b"
         except:
-            purefunctions.printc(
-                f"\nWARNING: Cannot extract bitness from {q}{exepath}{q}",
-                color="warning",
-            )
+            if "_32b" in exepath.lower() or os_checker.get_arch() == "armv7l":
+                bitness = "32b"
+            else:
+                purefunctions.printc(
+                    f"\nWARNING: Cannot extract bitness from {q}{exepath}{q}",
+                    color="warning",
+                )
         return {
             "name": name,
             "version": version,
@@ -1388,10 +1439,13 @@ class VersionExtractor(metaclass=Singleton):
                 suffix = m.group(0)
             except:
                 try:
-                    # Determine suffix like '20140228'
-                    p = re.compile(r"20\d\d\d\d\d\d")
-                    m = p.search(version_output)
-                    suffix = m.group(0)
+                    # Determine suffix like '20140228' (skip for Debian/Arm
+                    # 12.2.1 rel builds packaged as
+                    # gnu_arm_toolchain_12.2.1_32b)
+                    if version != "12.2.1":
+                        p = re.compile(r"20\d\d\d\d\d\d")
+                        m = p.search(version_output)
+                        suffix = m.group(0)
                 except:
                     purefunctions.printc(
                         f"\nWARNING: Cannot extract suffix from: {q}{exepath}{q}",

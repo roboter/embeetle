@@ -22,6 +22,7 @@ from typing import *
 import sys, os
 import qt, data
 import hardware_api.hardware_api as _hardware_api_
+import purefunctions
 import bpathlib.path_power as _pp_
 import project.project as _project_
 import project.segments.chip_seg.chip as _chip_
@@ -58,6 +59,10 @@ project_report: Dict = {}
 load_callback: Optional[Callable] = None
 load_callbackArg: Any = None
 
+# Track whether auto-resolution updated tools during load.
+auto_resolved_tools: bool = False
+auto_resolve_failed_msgs: Dict[str, str] = {}
+
 
 def load_01(
     proj_rootpath: str,
@@ -68,6 +73,14 @@ def load_01(
     if data.startup_log_project_load:
         print("[startup] project_load.py -> load_01()")
     proj_rootpath = proj_rootpath.replace("\\", "/")
+
+    global raw_proj_data, seg_proj_data, project_report
+    global auto_resolved_tools, auto_resolve_failed_msgs
+    raw_proj_data = {}
+    seg_proj_data = {}
+    project_report = {}
+    auto_resolved_tools = False
+    auto_resolve_failed_msgs = {}
 
     # $ Create 'build/' subdir if needed
     if not os.path.isdir(f"{proj_rootpath}/build"):
@@ -263,7 +276,7 @@ def load_03(*args) -> None:
         if data.startup_log_project_load:
             print(f"[startup] project_load.py -> load_03().finish()")
         seg_proj_data["version_seg"] = prev_obj
-        load_04()
+        _auto_resolve_tools()
         return
 
     # * Create Chip()
@@ -276,6 +289,163 @@ def load_03(*args) -> None:
         callback=create_libseg,
         callbackArg=None,
     )
+    return
+
+
+def _auto_resolve_tools(*args) -> None:
+    """Resolve and sequentially download deterministically missing tools before
+    load_04() updates project states."""
+    if data.startup_log_project_load:
+        print("[startup] project_load.py -> _auto_resolve_tools()")
+
+    if data.source_analysis_only or (data.toolman is None):
+        load_04()
+        return
+
+    toolpath_seg: Optional[_toolpath_seg_.ToolpathSeg] = seg_proj_data.get(
+        "toolpath_seg"
+    )
+    if toolpath_seg is None:
+        load_04()
+        return
+
+    resolved_local_uids, downloads_needed = (
+        _toolpath_seg_.ToolpathSeg.resolve_missing_tools_plan(
+            toolpath_seg=toolpath_seg,
+            chip=seg_proj_data.get("chip"),
+            board=seg_proj_data.get("board"),
+            probe=seg_proj_data.get("probe"),
+            project_report=project_report,
+            allow_remote=not data.internet_down,
+        )
+    )
+
+    unique_downloads: List[Tuple[str, List[str]]] = []
+    uid_to_cats: Dict[str, List[str]] = {}
+    for cat, remote_uid in downloads_needed:
+        if remote_uid not in uid_to_cats:
+            uid_to_cats[remote_uid] = [cat]
+            unique_downloads.append((remote_uid, uid_to_cats[remote_uid]))
+        else:
+            uid_to_cats[remote_uid].append(cat)
+
+    resolved_uids: Dict[str, str] = dict(resolved_local_uids)
+    failed_msgs: Dict[str, str] = {}
+
+    if (not resolved_uids) and (not unique_downloads):
+        load_04()
+        return
+
+    def finish_auto_resolve(*_args) -> None:
+        global auto_resolved_tools, auto_resolve_failed_msgs
+        auto_resolve_failed_msgs = failed_msgs
+        if not resolved_uids:
+            load_04()
+            return
+
+        auto_resolved_tools = True
+        updated_configcode: Dict[str, Optional[str]] = (
+            dict(raw_proj_data) if isinstance(raw_proj_data, dict) else {}
+        )
+        for cat, uid in resolved_uids.items():
+            updated_configcode[cat] = uid
+
+        for cat_entry in project_report.get("toolpath_report", {}).values():
+            cat_entry["proj_uid"] = None
+            cat_entry["toolman_uid"] = None
+            cat_entry["remote_uid"] = None
+            cat_entry["error"] = False
+            cat_entry["warning"] = False
+            cat_entry.pop("err_msg", None)
+        for path_entry in project_report.get("treepath_report", {}).values():
+            path_entry["error"] = False
+            path_entry["warning"] = False
+
+        old_toolpath_seg: Optional[_toolpath_seg_.ToolpathSeg] = (
+            seg_proj_data.get("toolpath_seg")
+        )
+        if (old_toolpath_seg is not None) and (not old_toolpath_seg.dead):
+            old_toolpath_seg.self_destruct(
+                callback=None,
+                callbackArg=None,
+            )
+
+        def on_reloaded_toolpath_seg(
+            new_toolpath_seg: _toolpath_seg_.ToolpathSeg, *_cb_args
+        ) -> None:
+            seg_proj_data["toolpath_seg"] = new_toolpath_seg
+            load_04()
+            return
+
+        _toolpath_seg_.ToolpathSeg.load(
+            configcode=updated_configcode,
+            beetle_tools_abspath=data.beetle_tools_directory,
+            project_report=project_report,
+            callback=on_reloaded_toolpath_seg,
+            callbackArg=None,
+            cached_remote_toollist=project_report.get("remote_toollist"),
+        )
+        return
+
+    def on_download_done(
+        success: bool,
+        arg: Tuple[str, List[str], Iterator[Tuple[str, List[str]]]],
+        *_args,
+    ) -> None:
+        remote_uid, cats, dl_iter = arg
+        if success:
+            for cat in cats:
+                installed_uid = (
+                    _toolpath_seg_.ToolpathSeg.find_matching_local_uid(
+                        cat, remote_uid
+                    )
+                )
+                if installed_uid is not None:
+                    resolved_uids[cat] = installed_uid
+                    print(
+                        f"[startup] project_load.py -> auto-resolved "
+                        f"{cat} = {installed_uid}"
+                    )
+                else:
+                    msg = (
+                        f"Downloaded '{remote_uid}', but local tool "
+                        f"verification failed for {cat}."
+                    )
+                    failed_msgs[cat] = msg
+                    purefunctions.printc(f"WARNING: {msg}\n", color="warning")
+        else:
+            msg = f"Automatic download failed for '{remote_uid}'."
+            for cat in cats:
+                failed_msgs[cat] = msg
+            purefunctions.printc(f"WARNING: {msg}\n", color="warning")
+        download_next(dl_iter)
+        return
+
+    def download_next(dl_iter: Iterator[Tuple[str, List[str]]]) -> None:
+        try:
+            remote_uid, cats = next(dl_iter)
+        except StopIteration:
+            finish_auto_resolve()
+            return
+        print(
+            f"[startup] project_load.py -> auto-downloading missing tool "
+            f"{remote_uid} ({', '.join(cats)})"
+        )
+        try:
+            data.toolman.wizard_download_tool(
+                remote_uid=remote_uid,
+                parent_folder=data.beetle_tools_directory,
+                callback=on_download_done,
+                callbackArg=(remote_uid, cats, dl_iter),
+                interactive=False,
+                auto_clean=True,
+            )
+        except Exception:
+            traceback.print_exc()
+            on_download_done(False, (remote_uid, cats, dl_iter))
+        return
+
+    download_next(iter(unique_downloads))
     return
 
 
@@ -298,13 +468,33 @@ def load_04(*args) -> None:
         toolpath_seg=seg_proj_data["toolpath_seg"],
     )
 
+    def _after_update_states(*_args) -> None:
+        toolpath_report = project_report.get("toolpath_report", {})
+        remote_toollist = project_report.get("remote_toollist")
+        for cat, entry in toolpath_report.items():
+            if entry.get("error"):
+                if cat in auto_resolve_failed_msgs:
+                    entry["err_msg"] = auto_resolve_failed_msgs[cat]
+                elif data.internet_down or (remote_toollist is None):
+                    entry["err_msg"] = (
+                        f"Tool '{entry.get('proj_uid') or cat}' is not "
+                        f"installed and remote toollist is unavailable."
+                    )
+                elif "err_msg" not in entry:
+                    entry["err_msg"] = (
+                        f"Tool '{entry.get('proj_uid') or cat}' could not "
+                        f"be resolved automatically."
+                    )
+        load_05()
+        return
+
     # & Update states in Project()-instance
     # Note: showing on the dashboard doesn't happen here yet. That's for the method 'projObj.
     # show_on_dashboard()', invoked by Matic.
     data.current_project.update_all_states_with_report(
         project_report=project_report,
         delete_nonexisting_paths=True,
-        callback=load_05,
+        callback=_after_update_states,
         callbackArg=None,
     )
     return
@@ -359,7 +549,9 @@ def load_06(*args) -> None:
         data.current_project.intro_wiz.show()
 
         def _activate_window_(*_args) -> None:
-            if data.current_project.intro_wiz is None:
+            if (data.current_project is None) or (
+                data.current_project.intro_wiz is None
+            ):
                 return
             if data.current_project.intro_wiz.dead:
                 return
@@ -369,7 +561,9 @@ def load_06(*args) -> None:
             return
 
         def _raise_(*_args) -> None:
-            if data.current_project.intro_wiz is None:
+            if (data.current_project is None) or (
+                data.current_project.intro_wiz is None
+            ):
                 return
             if data.current_project.intro_wiz.dead:
                 return
@@ -385,8 +579,76 @@ def load_06(*args) -> None:
     # & CASE 2: No errors
     # The intro wizard has been initialized and it checked the project on errors. None were found,
     # so the intro wizard should not be shown. It should be destroyed.
+    def _should_persist_before_load_07() -> bool:
+        if auto_resolved_tools:
+            return True
+        proj = data.current_project
+        if proj is None:
+            return False
+        probe = proj.get_probe()
+        if probe is not None:
+            cur_comport = probe.get_comport_name()
+            raw_comport = (
+                raw_proj_data.get("COM_port")
+                if isinstance(raw_proj_data, dict)
+                else None
+            )
+            if (cur_comport is not None) and (
+                cur_comport.lower() not in ("none", "null", "")
+            ):
+                if (
+                    (raw_comport is None)
+                    or (raw_comport.lower() in ("none", "null", ""))
+                    or (raw_comport != cur_comport)
+                ):
+                    return True
+        treepath_seg = proj.get_treepath_seg()
+        if treepath_seg is not None:
+            makefile_abspath = treepath_seg.get_abspath("MAKEFILE")
+            dashboard_mk_abspath = treepath_seg.get_abspath("DASHBOARD_MK")
+            if (
+                (makefile_abspath is not None)
+                and (makefile_abspath.lower() != "none")
+                and os.path.isfile(makefile_abspath)
+                and (dashboard_mk_abspath is not None)
+                and (dashboard_mk_abspath.lower() != "none")
+            ):
+                if not os.path.isfile(dashboard_mk_abspath):
+                    return True
+                try:
+                    with open(
+                        dashboard_mk_abspath,
+                        "r",
+                        encoding="utf-8",
+                        errors="replace",
+                    ) as f:
+                        if "/usr/bin/" in f.read():
+                            return True
+                except Exception:
+                    pass
+        return False
+
+    def _after_intro_wiz_destruct(*_args) -> None:
+        if _should_persist_before_load_07():
+            if data.startup_log_project_load:
+                print(
+                    "[startup] project_load.py -> load_06() persisting "
+                    "dashboard_config.btl and dashboard.mk"
+                )
+            data.current_project.save_project(
+                save_editor=False,
+                save_dashboard=True,
+                ask_permissions=False,
+                forced_files=["DASHBOARD_MK"],
+                callback=load_07,
+                callbackArg=None,
+            )
+            return
+        load_07()
+        return
+
     data.current_project.intro_wiz.self_destruct(
-        callback=load_07,
+        callback=_after_intro_wiz_destruct,
         callbackArg=None,
     )
     return
@@ -406,6 +668,7 @@ def load_07(*args) -> None:
     # Clear all the global variables used throughout the load procedure. Just keep the callback in
     # a local variable.
     global raw_proj_data, seg_proj_data, project_report, load_callback, load_callbackArg
+    global auto_resolved_tools, auto_resolve_failed_msgs
     callback: Optional[Callable] = load_callback
     callbackArg: Any = load_callbackArg
     raw_proj_data = None
@@ -413,6 +676,8 @@ def load_07(*args) -> None:
     project_report = None
     load_callback = None
     load_callbackArg = None
+    auto_resolved_tools = False
+    auto_resolve_failed_msgs = {}
 
     # $ Invoke callback
     if callback is not None:

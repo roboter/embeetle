@@ -204,9 +204,15 @@ class HardwareDB(metaclass=DBSingleton):
             print("\nINFO: Hardware cache corrupted. Renew cache.")
             self.reset()  # reset and fill lookup tables
             return
-        cache_version = self.__hardware_db["embeetle_version"]
+        cache_version = self.__hardware_db.get("embeetle_version")
         current_version = purefunctions.get_embeetle_version()
-        if cache_version != current_version:
+        cache_fingerprint = self.__hardware_db.get("hardware_fingerprint")
+        current_fingerprint = self.__get_hardware_fingerprint()
+        if (
+            (cache_version != current_version)
+            or (cache_fingerprint is None)
+            or (cache_fingerprint != current_fingerprint)
+        ):
             print("\nINFO: Hardware cache is out of date. Renew cache.")
             self.reset()  # reset and fill lookup tables
             return
@@ -384,9 +390,12 @@ class HardwareDB(metaclass=DBSingleton):
         except:
             traceback.print_exc()
 
-        # $ version
+        # $ version & fingerprint
         self.__hardware_db["embeetle_version"] = (
             purefunctions.get_embeetle_version()
+        )
+        self.__hardware_db["hardware_fingerprint"] = (
+            self.__get_hardware_fingerprint()
         )
 
         # * Filter inactive stuff
@@ -521,14 +530,46 @@ class HardwareDB(metaclass=DBSingleton):
             continue
         return
 
+    def __get_hardware_fingerprint(self) -> str:
+        """Compute a lightweight fingerprint of hardware '.json5' files."""
+        hardware_path = purefunctions.join_resources_dir_to_path("hardware")
+        file_count = 0
+        max_mtime_ns = 0
+        mtime_xor = 0
+        stack = [hardware_path]
+        while stack:
+            dirpath = stack.pop()
+            try:
+                with os.scandir(dirpath) as it:
+                    for entry in it:
+                        if entry.name.startswith((".", "__")):
+                            continue
+                        if entry.is_dir(follow_symlinks=False):
+                            stack.append(entry.path)
+                        elif entry.name.endswith(".json5"):
+                            st = entry.stat(follow_symlinks=False)
+                            file_count += 1
+                            if st.st_mtime_ns > max_mtime_ns:
+                                max_mtime_ns = st.st_mtime_ns
+                            mtime_xor ^= st.st_mtime_ns ^ st.st_size
+            except OSError:
+                continue
+        return f"{file_count}:{max_mtime_ns}:{mtime_xor}"
+
     def __get_cache_filepath(self) -> str:
         """Return the path from the cache file."""
-        user_directory = purefunctions.standardize_abspath(
-            str(pathlib.Path.home())
-        )
-        settings_directory = purefunctions.standardize_abspath(
-            os.path.join(user_directory, ".embeetle")
-        )
+        settings_directory = getattr(data, "settings_directory", None)
+        if not settings_directory:
+            user_directory = purefunctions.standardize_abspath(
+                str(pathlib.Path.home())
+            )
+            settings_directory = purefunctions.standardize_abspath(
+                os.path.join(user_directory, ".embeetle")
+            )
+        else:
+            settings_directory = purefunctions.standardize_abspath(
+                str(settings_directory)
+            )
         return os.path.join(
             settings_directory,
             "hardware_cache/hardware_db.json",

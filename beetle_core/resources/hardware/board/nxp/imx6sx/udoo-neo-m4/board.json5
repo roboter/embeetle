@@ -4,12 +4,45 @@
     "active":                  true,
     "icon":                    "icons/board/frdm.png",
     "synonyms":                [],
+    "user_leds":               {},
+    "user_buttons":            {},
     "manufacturer":            "nxp",
     "boardfamily":             "imx6sx",
     "chip":                    "mcimx6x4evm10ab",
-    "default_compiler_uid":    "gnu_arm_toolchain_12.2.1_32b",
-    "default_probe_uid":       "udooneo-m4uploader",
-    "default_flashtool_uid":   "udooneo_m4uploader_1.0.0_32b",
-    "flashtool_patterns":      ["*udooneo*m4*"],
-    "link":                    "https://www.udoo.org/udoo-neo/"
+    "default_probe":           "udooneo-m4uploader",
+    "link":                    "https://www.udoo.org/udoo-neo/",
+    "purchase_links": {
+        "farnell": {
+            "order_code":  null,
+            "link_base":   null,
+            "link_suffix": null
+        },
+        "digikey": {
+            "order_code":  null,
+            "link_base":   null,
+            "link_suffix": null
+        },
+        "mouser": {
+            "order_code":  null,
+            "link_base":   null,
+            "link_suffix": null
+        },
+        "lcsc": {
+            "order_code":  null,
+            "link_base":   null,
+            "link_suffix": null
+        }
+    },
+    "references": {
+        "webpage":   "https://www.udoo.org/udoo-neo/",
+        "schematic": null
+    },
+    "default_compiler_uid~~":  "gnu_arm_toolchain_12.2.1_32b",
+    "default_flashtool_uid~~": "udooneo_m4uploader_1.0.0_32b",
+    "flashtool_patterns~~":    ["*udooneo*m4*"],
+    "arduino_params": {
+        "fqbn": null,
+        "core": null
+    }
 }
+

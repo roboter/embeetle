@@ -174,7 +174,11 @@ def __create_default_segments(
     treepath_seg = _treepath_seg_.TreepathSeg.create_default_TreepathSeg(
         rootpath
     )
-    toolpath_seg = _toolpath_seg_.ToolpathSeg.create_default_ToolpathSeg(chip)
+    toolpath_seg = _toolpath_seg_.ToolpathSeg.create_default_ToolpathSeg(
+        chip,
+        board=board,
+        probe=probe,
+    )
 
     chip_dict = chip.get_chip_dict(board=board_unicum.get_name())
     # Extract the paths of the bootloaders, partitions and bootswitches files as they appear in the

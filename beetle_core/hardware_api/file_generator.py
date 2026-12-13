@@ -670,6 +670,9 @@ def write_dashboard_config(
     elif os.path.isfile(json_abspath):
         os.remove(json_abspath)
 
+    cfg = dict(dashboard_config_dict)
+    cfg.pop("hash_value", None)
+
     # & Extract, format and write the content
     # During the transition period, Embeetle will save the project in python-format to the btl-file
     # and in json-format to the json-file. Add an extra field to the json-file, to store the hash
@@ -679,7 +682,7 @@ def write_dashboard_config(
     if transition_period:
         python_content: str = __get_dashboard_config_intro("#")
         python_content += "\n\n"
-        for k, v in dashboard_config_dict.items():
+        for k, v in cfg.items():
             python_content += f"{k} = {q}{v}{q}\n"
         python_content += "\n\n"
         python_content += __get_mit_license("#")
@@ -691,14 +694,12 @@ def write_dashboard_config(
             errors="replace",
         ) as f:
             f.write(python_content)
-        dashboard_config_dict["hash_value"] = purefunctions.md5_file(
-            beetle_abspath
-        )
+        cfg["hash_value"] = purefunctions.md5_file(beetle_abspath)
 
     # $ json_content
     json_content: str = __get_dashboard_config_intro("//")
     json_content += "\n\n"
-    json_content += purefunctions.json_encode(dashboard_config_dict)
+    json_content += purefunctions.json_encode(cfg)
     json_content += "\n\n"
     json_content += __get_mit_license("//")
     if transition_period:
@@ -797,6 +798,24 @@ def read_dashboard_config(dashboard_config_abspath: str) -> Dict[str, Any]:
             dashboard_config_dict=python_dict,
         )
         return python_dict
+
+    # $ CASE 5: only '.json5' file
+    # Migrate '.json5' to '.btl' (and '.json5' with hash_value during transition_period) without
+    # losing existing configuration values.
+    if (not os.path.isfile(beetle_abspath)) and os.path.isfile(json_abspath):
+        json_dict: Any = None
+        try:
+            json_dict = purefunctions.load_json_file_with_comments(json_abspath)
+        except Exception:
+            traceback.print_exc()
+            json_dict = None
+        if (json_dict is None) or (not isinstance(json_dict, dict)):
+            return create_default()
+        write_dashboard_config(
+            dashboard_config_abspath=dashboard_config_abspath,
+            dashboard_config_dict=json_dict,
+        )
+        return json_dict
 
     # $ OTHER
     # This shouldn't happen

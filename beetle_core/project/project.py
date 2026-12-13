@@ -933,8 +933,10 @@ class Project(object):
             "callbackArg": callbackArg,
         }
         # Save Editor
-        if save_editor and isinstance(
-            data.main_form, gui.forms.mainwindow.MainWindow
+        if (
+            save_editor
+            and (data.main_form is not None)
+            and isinstance(data.main_form, gui.forms.mainwindow.MainWindow)
         ):
             data.main_form.file_save_all()
 
@@ -962,7 +964,7 @@ class Project(object):
         dashboard_worker: _dw_.DashboardWorker = _dw_.DashboardWorker()
 
         # $ List impacted files
-        impacted_files = forced_files
+        impacted_files = list(forced_files)
         impacted_files.extend(self.get_board().get_impacted_files())
         impacted_files.extend(self.get_chip().get_impacted_files())
         impacted_files.extend(self.get_probe().get_impacted_files())
@@ -1094,7 +1096,9 @@ class Project(object):
 
     def __save_finish(self, save_params: Dict[str, Any]) -> None:
         """"""
-        data.signal_dispatcher.source_analyzer.start_stop_engine_conditionally_sig.emit()
+        if data.signal_dispatcher is not None:
+            sa_sigs = data.signal_dispatcher.source_analyzer
+            sa_sigs.start_stop_engine_conditionally_sig.emit()
         callback = save_params["callback"]
         callbackArg = save_params["callbackArg"]
         if data.dashboard is not None:
@@ -1118,7 +1122,9 @@ class Project(object):
 
     def __save_abort(self, save_params: Dict[str, Any]) -> None:
         """"""
-        data.signal_dispatcher.source_analyzer.start_stop_engine_conditionally_sig.emit()
+        if data.signal_dispatcher is not None:
+            sa_sigs = data.signal_dispatcher.source_analyzer
+            sa_sigs.start_stop_engine_conditionally_sig.emit()
         callback = save_params["callback"]
         callbackArg = save_params["callbackArg"]
 
