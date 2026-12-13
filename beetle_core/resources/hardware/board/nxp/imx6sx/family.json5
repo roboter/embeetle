@@ -1,0 +1,8 @@
+{
+    "name":               "imx6sx",
+    "kind":               "boardfamily",
+    "active":             true,
+    "icon":               "icons/board/frdm.png",
+    "synonyms":           [],
+    "manufacturer":       "nxp"
+}

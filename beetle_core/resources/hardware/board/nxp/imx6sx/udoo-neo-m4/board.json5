@@ -1,0 +1,14 @@
+{
+    "name":                    "udoo-neo-m4",
+    "kind":                    "board",
+    "active":                  true,
+    "icon":                    "icons/board/frdm.png",
+    "synonyms":                [],
+    "manufacturer":            "nxp",
+    "boardfamily":             "imx6sx",
+    "chip":                    "mcimx6x4evm10ab",
+    "default_probe_uid":       "udooneo-m4uploader",
+    "default_flashtool_uid":   "udooneo_m4uploader_1.0.0_32b",
+    "flashtool_patterns":      ["*udooneo*m4*"],
+    "link":                    "https://www.udoo.org/udoo-neo/"
+}
