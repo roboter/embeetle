@@ -659,7 +659,7 @@ def get_remote_beetle_toollist(callback: Optional[Callable]) -> None:
         owner = (
             "roboter"
             if os_arch == "linux-armv7l"
-            and repo in ("flashtool", "build_automation")
+            and repo in ("flashtool", "build_automation", "compiler_toolchain")
             else "Embeetle"
         )
         __get_remote_info__(
@@ -879,7 +879,7 @@ def get_github_tool_url(remote_uid: str) -> str:
     owner = (
         "roboter"
         if os_arch == "linux-armv7l"
-        and repo in ("flashtool", "build_automation")
+        and repo in ("flashtool", "build_automation", "compiler_toolchain")
         else "Embeetle"
     )
     return (
