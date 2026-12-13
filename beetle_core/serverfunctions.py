@@ -536,7 +536,7 @@ def get_remote_beetle_projlist(callback: Optional[Callable]) -> None:
     # Construct URL
     # =============
     # proj_list_url = f"{get_base_url_wfb()}/downloads/projects_m{version}/project_list.json"
-    proj_list_url = "https://github.com/Embeetle/projects/releases/download/project_list/project_list.json"
+    proj_list_url = "https://github.com/roboter/projects/releases/download/project_list/project_list.json"
     print(f"Obtain project list from GitHub...")
     __get_remote_info__(
         callback=callback,

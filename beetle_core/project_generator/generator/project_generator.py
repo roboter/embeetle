@@ -347,7 +347,7 @@ class ProjectDiskGenerator(metaclass=Singleton):
         # =============
         # proj_url = f"{serverfunctions.get_base_url_wfb()}/downloads/projects_m{version}/{serverpath}?id={guid}"
         manufacturer, boardfamily, project_name = serverpath.split("/")
-        proj_url = f"https://github.com/Embeetle/projects/releases/download/{manufacturer}/{project_name}"
+        proj_url = f"https://github.com/roboter/projects/releases/download/{manufacturer}/{project_name}"
 
         # Download and Unzip
         # ==================
