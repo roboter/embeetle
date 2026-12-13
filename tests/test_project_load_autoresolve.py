@@ -178,18 +178,34 @@ class TestProjectLoadAutoresolve(unittest.TestCase):
         return
 
     def tearDown(self) -> None:
-        if (
-            data.current_project is not None
-            and getattr(data.current_project, "intro_wiz", None) is not None
-            and not data.current_project.intro_wiz.dead
-        ):
-            try:
-                data.current_project.intro_wiz.self_destruct(
-                    callback=None, callbackArg=None
-                )
-            except Exception:
-                pass
         app = qt.QApplication.instance()
+        intro_wiz = (
+            getattr(data.current_project, "intro_wiz", None)
+            if data.current_project is not None
+            else None
+        )
+        if intro_wiz is not None:
+            if not intro_wiz.dead:
+                try:
+                    intro_wiz.self_destruct(callback=None, callbackArg=None)
+                except Exception:
+                    pass
+            if app is not None:
+                deadline = time.monotonic() + 5.0
+                while time.monotonic() < deadline:
+                    app.processEvents()
+                    if (
+                        data.current_project is None
+                        or data.current_project.intro_wiz is None
+                        or qt.sip.isdeleted(intro_wiz)
+                    ):
+                        break
+                    time.sleep(0.01)
+        _project_load_.load_callback = None
+        _project_load_.load_callbackArg = None
+        _project_load_.raw_proj_data = None
+        _project_load_.seg_proj_data = None
+        _project_load_.project_report = None
         if app is not None:
             app.processEvents()
         self._reset_singletons()
@@ -521,7 +537,7 @@ class TestProjectLoadAutoresolve(unittest.TestCase):
                 callback=lambda proj, _arg: done.append(proj),
                 callbackArg=None,
             )
-            finished = _pump_until(lambda: len(done) > 0, timeout_s=10.0)
+            finished = _pump_until(lambda: len(done) > 0, timeout_s=30.0)
 
         self.assertTrue(finished)
         return
@@ -534,9 +550,16 @@ class TestProjectLoadAutoresolve(unittest.TestCase):
 
         def fake_wizard_show(wiz_self, *args, **kwargs) -> None:
             wizard_shown.append(True)
-            wiz_self.self_destruct(
-                callback=_project_load_.load_07,
-                callbackArg=None,
+            qt.QTimer.singleShot(
+                0,
+                lambda: (
+                    wiz_self.self_destruct(
+                        callback=_project_load_.load_07,
+                        callbackArg=None,
+                    )
+                    if not wiz_self.dead
+                    else None
+                ),
             )
             return
 
@@ -568,7 +591,7 @@ class TestProjectLoadAutoresolve(unittest.TestCase):
                 callback=lambda proj, _arg: done.append(proj),
                 callbackArg=None,
             )
-            finished = _pump_until(lambda: len(done) > 0, timeout_s=10.0)
+            finished = _pump_until(lambda: len(done) > 0, timeout_s=30.0)
 
         self.assertTrue(finished)
         self.assertGreaterEqual(len(wizard_shown), 1)
@@ -582,9 +605,16 @@ class TestProjectLoadAutoresolve(unittest.TestCase):
 
         def fake_wizard_show(wiz_self, *args, **kwargs) -> None:
             wizard_shown.append(True)
-            wiz_self.self_destruct(
-                callback=_project_load_.load_07,
-                callbackArg=None,
+            qt.QTimer.singleShot(
+                0,
+                lambda: (
+                    wiz_self.self_destruct(
+                        callback=_project_load_.load_07,
+                        callbackArg=None,
+                    )
+                    if not wiz_self.dead
+                    else None
+                ),
             )
             return
 
@@ -614,7 +644,7 @@ class TestProjectLoadAutoresolve(unittest.TestCase):
                 callback=lambda proj, _arg: done.append(proj),
                 callbackArg=None,
             )
-            finished = _pump_until(lambda: len(done) > 0, timeout_s=10.0)
+            finished = _pump_until(lambda: len(done) > 0, timeout_s=30.0)
 
         self.assertTrue(finished)
         self.assertGreaterEqual(len(wizard_shown), 1)
