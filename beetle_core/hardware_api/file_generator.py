@@ -733,6 +733,17 @@ def read_dashboard_config(dashboard_config_abspath: str) -> Dict[str, Any]:
         )
         return _json_dict
 
+    def load_json_dict(abspath: str) -> Optional[Dict[str, Any]]:
+        loaded: Any = None
+        try:
+            loaded = purefunctions.load_json_file_with_comments(abspath)
+        except Exception:
+            traceback.print_exc()
+            return None
+        if not isinstance(loaded, dict):
+            return None
+        return loaded
+
     # $ CASE 1: no '.btl' nor '.json5' file
     # Create a default '.btl' and '.json5' file - depending on being in the transition period. That
     # decision is taken in write_dashboard_config().
@@ -748,7 +759,7 @@ def read_dashboard_config(dashboard_config_abspath: str) -> Dict[str, Any]:
     ):
         if os.path.isfile(json_abspath):
             os.remove(json_abspath)
-        json_dict = purefunctions.load_json_file_with_comments(beetle_abspath)
+        json_dict = load_json_dict(beetle_abspath)
         if json_dict is None:
             return create_default()
         return json_dict
@@ -760,7 +771,7 @@ def read_dashboard_config(dashboard_config_abspath: str) -> Dict[str, Any]:
         # hash correspond to the content of the '.btl' file? Then just ignore the '.btl' file and
         # continue with the '.json5' file. Otherwise, continue with the '.btl' file.
         if transition_period:
-            json_dict = purefunctions.load_json_file_with_comments(json_abspath)
+            json_dict = load_json_dict(json_abspath)
             if json_dict is None:
                 # Try again, as if there is no '.json5' file, just a '.btl' file only.
                 os.remove(json_abspath)
@@ -782,7 +793,7 @@ def read_dashboard_config(dashboard_config_abspath: str) -> Dict[str, Any]:
         assert not transition_period
         os.remove(beetle_abspath)
         os.rename(json_abspath, beetle_abspath)
-        json_dict = purefunctions.load_json_file_with_comments(beetle_abspath)
+        json_dict = load_json_dict(beetle_abspath)
         if json_dict is None:
             return create_default()
         return json_dict
@@ -803,13 +814,8 @@ def read_dashboard_config(dashboard_config_abspath: str) -> Dict[str, Any]:
     # Migrate '.json5' to '.btl' (and '.json5' with hash_value during transition_period) without
     # losing existing configuration values.
     if (not os.path.isfile(beetle_abspath)) and os.path.isfile(json_abspath):
-        json_dict: Any = None
-        try:
-            json_dict = purefunctions.load_json_file_with_comments(json_abspath)
-        except Exception:
-            traceback.print_exc()
-            json_dict = None
-        if (json_dict is None) or (not isinstance(json_dict, dict)):
+        json_dict = load_json_dict(json_abspath)
+        if json_dict is None:
             return create_default()
         write_dashboard_config(
             dashboard_config_abspath=dashboard_config_abspath,

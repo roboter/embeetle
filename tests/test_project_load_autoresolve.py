@@ -36,6 +36,13 @@ if "DISPLAY" not in os.environ:
 
 import qt  # noqa: E402
 import data  # noqa: E402
+
+if os.path.isdir(data.sys_esa) and data.sys_esa not in sys.path:
+    sys.path.insert(0, data.sys_esa)
+_LOCAL_SYS_ESA = os.path.join(_REPO_ROOT, "sys", "esa")
+if os.path.isdir(_LOCAL_SYS_ESA) and _LOCAL_SYS_ESA not in sys.path:
+    sys.path.insert(0, _LOCAL_SYS_ESA)
+
 import functions  # noqa: E402
 import os_checker  # noqa: E402
 import purefunctions  # noqa: E402
@@ -54,6 +61,7 @@ import project.segments.chip_seg.chip as _chip_  # noqa: E402
 import project.segments.path_seg.toolpath_seg as _toolpath_seg_  # noqa: E402
 import project.segments.probe_seg.probe as _probe_  # noqa: E402
 import project.startup.project_load as _project_load_  # noqa: E402
+import toolmanager.toolmanager as _toolmanager_  # noqa: E402
 import toolmanager.version_extractor as _version_extractor_  # noqa: E402
 import toolmanager_downloader.downloader as _downloader_  # noqa: E402
 import wizards.intro_wizard.intro_wizard as _intro_wizard_  # noqa: E402
@@ -64,6 +72,8 @@ def _ensure_qt_app() -> qt.QApplication:
     if app is None:
         app = qt.QApplication([])
     data.application = app
+    if data.painter is None:
+        data.painter = qt.QPainter()
     if data.signal_dispatcher is None:
         data.signal_dispatcher = _signaldispatcher_.GlobalSignalDispatcher()
     _sw_.register_thread("main", qt.QThread.currentThread())
@@ -138,6 +148,7 @@ class TestProjectLoadAutoresolve(unittest.TestCase):
             "dashboard": data.dashboard,
             "filetree": data.filetree,
             "serial_port_data": data.serial_port_data,
+            "painter": data.painter,
         }
         data.user_directory = str(self.fake_home).replace("\\", "/")
         data.settings_directory = str(self.fake_settings).replace("\\", "/")
@@ -155,6 +166,8 @@ class TestProjectLoadAutoresolve(unittest.TestCase):
         data.filetree = None
         data.theme = themes.get("Air")
         data.serial_port_data = None
+        if data.painter is None:
+            data.painter = qt.QPainter()
 
         self._home_patcher = mock.patch.object(
             pathlib.Path, "home", return_value=self.fake_home
@@ -165,6 +178,20 @@ class TestProjectLoadAutoresolve(unittest.TestCase):
         return
 
     def tearDown(self) -> None:
+        if (
+            data.current_project is not None
+            and getattr(data.current_project, "intro_wiz", None) is not None
+            and not data.current_project.intro_wiz.dead
+        ):
+            try:
+                data.current_project.intro_wiz.self_destruct(
+                    callback=None, callbackArg=None
+                )
+            except Exception:
+                pass
+        app = qt.QApplication.instance()
+        if app is not None:
+            app.processEvents()
         self._reset_singletons()
         self._home_patcher.stop()
         for k, v in self._saved_data.items():
@@ -505,7 +532,7 @@ class TestProjectLoadAutoresolve(unittest.TestCase):
         done = []
         wizard_shown = []
 
-        def fake_wizard_show(wiz_self) -> None:
+        def fake_wizard_show(wiz_self, *args, **kwargs) -> None:
             wizard_shown.append(True)
             wiz_self.self_destruct(
                 callback=_project_load_.load_07,
@@ -532,8 +559,7 @@ class TestProjectLoadAutoresolve(unittest.TestCase):
             mock.patch.object(
                 _intro_wizard_.IntroWizard,
                 "show",
-                autospec=True,
-                side_effect=fake_wizard_show,
+                new=fake_wizard_show,
             ),
             mock.patch("gui.dialogs.popupdialog.PopupDialog.ok"),
         ):
@@ -554,7 +580,7 @@ class TestProjectLoadAutoresolve(unittest.TestCase):
         done = []
         wizard_shown = []
 
-        def fake_wizard_show(wiz_self) -> None:
+        def fake_wizard_show(wiz_self, *args, **kwargs) -> None:
             wizard_shown.append(True)
             wiz_self.self_destruct(
                 callback=_project_load_.load_07,
@@ -579,8 +605,7 @@ class TestProjectLoadAutoresolve(unittest.TestCase):
             mock.patch.object(
                 _intro_wizard_.IntroWizard,
                 "show",
-                autospec=True,
-                side_effect=fake_wizard_show,
+                new=fake_wizard_show,
             ),
             mock.patch("gui.dialogs.popupdialog.PopupDialog.ok"),
         ):
@@ -596,6 +621,15 @@ class TestProjectLoadAutoresolve(unittest.TestCase):
         return
 
     def test_create_default_toolpath_seg_uses_board_and_probe(self) -> None:
+        data.toolversion_extractor = _version_extractor_.VersionExtractor()
+        data.toolman = _toolmanager_.Toolmanager("project")
+        tm_done = []
+        data.toolman.init_all(
+            callback=lambda *_a: tm_done.append(True),
+            callbackArg=None,
+        )
+        self.assertTrue(_pump_until(lambda: len(tm_done) > 0, timeout_s=10.0))
+
         chip = _chip_.Chip(
             is_fake=False,
             chip_unicum=_chip_unicum_.CHIP("mcimx6x4evm10ab"),

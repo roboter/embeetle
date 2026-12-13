@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import errno
 import getpass
 import os
 import pty
@@ -32,6 +33,13 @@ import sys
 import textwrap
 import time
 from typing import List, Optional, Tuple
+
+try:
+    import fcntl
+    import termios
+except ImportError:  # pragma: no cover
+    fcntl = None  # type: ignore[assignment]
+    termios = None  # type: ignore[assignment]
 
 
 DEFAULT_HOST = "fe80::ff:fe11:2233%en5"
@@ -79,14 +87,23 @@ def _run_ssh_command(
 
     # Fallback: feed SSH password via pseudo-terminal when sshpass is absent
     master_fd, slave_fd = pty.openpty()
-    proc = subprocess.Popen(
-        base_cmd,
-        stdin=slave_fd,
-        stdout=slave_fd,
-        stderr=slave_fd,
-        close_fds=True,
-    )
-    os.close(slave_fd)
+
+    def _set_ctty() -> None:
+        os.setsid()
+        if (fcntl is not None) and (termios is not None):
+            fcntl.ioctl(slave_fd, termios.TIOCSCTTY, 0)
+
+    try:
+        proc = subprocess.Popen(
+            base_cmd,
+            stdin=slave_fd,
+            stdout=slave_fd,
+            stderr=slave_fd,
+            close_fds=True,
+            preexec_fn=_set_ctty,
+        )
+    finally:
+        os.close(slave_fd)
     chunks: List[bytes] = []
     sent_pw = False
     deadline = time.monotonic() + timeout_s
@@ -95,6 +112,7 @@ def _run_ssh_command(
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 proc.kill()
+                proc.wait(timeout=5)
                 raise TimeoutError(
                     f"SSH command timed out after {timeout_s}s: {remote_cmd}"
                 )
@@ -104,8 +122,11 @@ def _run_ssh_command(
             if master_fd in rlist:
                 try:
                     chunk = os.read(master_fd, 4096)
-                except OSError:
-                    chunk = b""
+                except OSError as exc:
+                    if exc.errno == errno.EIO:
+                        chunk = b""
+                    else:
+                        raise
                 if not chunk:
                     break
                 chunks.append(chunk)
@@ -124,8 +145,9 @@ def _run_ssh_command(
                         if not tail:
                             break
                         chunks.append(tail)
-                except OSError:
-                    pass
+                except OSError as exc:
+                    if exc.errno != errno.EIO:
+                        raise
                 break
         rc = proc.wait(timeout=10)
     finally:
@@ -151,7 +173,11 @@ def _build_remote_driver(
         repo_dir = os.path.expanduser({repo_dir!r})
         project_dir = os.path.expanduser({project_dir!r})
         beetle_core = os.path.join(repo_dir, "beetle_core")
-        sys.path.insert(0, beetle_core)
+        sys_esa = os.path.join(repo_dir, "sys", "esa")
+        if sys_esa not in sys.path:
+            sys.path.insert(0, sys_esa)
+        if beetle_core not in sys.path:
+            sys.path.insert(0, beetle_core)
 
         if "DISPLAY" not in os.environ:
             os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -567,6 +593,7 @@ def _build_remote_driver(
         fi
         export QT_XCB_GL_INTEGRATION=none
         export LD_LIBRARY_PATH="/opt/python3.12/lib:$REPO_DIR/sys/lib${{LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}}"
+        export PYTHONPATH="$REPO_DIR/sys/esa${{PYTHONPATH:+:$PYTHONPATH}}"
 
         cleanup() {{
             rm -f "${{DRIVER_PY:-}}" "${{POST_VERIFY_PY:-}}" /tmp/e2e_embeetle_gui.log

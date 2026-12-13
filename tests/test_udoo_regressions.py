@@ -36,6 +36,13 @@ if "DISPLAY" not in os.environ:
 
 import qt  # noqa: E402
 import data  # noqa: E402
+
+if os.path.isdir(data.sys_esa) and data.sys_esa not in sys.path:
+    sys.path.insert(0, data.sys_esa)
+_LOCAL_SYS_ESA = os.path.join(_REPO_ROOT, "sys", "esa")
+if os.path.isdir(_LOCAL_SYS_ESA) and _LOCAL_SYS_ESA not in sys.path:
+    sys.path.insert(0, _LOCAL_SYS_ESA)
+
 import functions  # noqa: E402
 import os_checker  # noqa: E402
 import purefunctions  # noqa: E402
@@ -59,6 +66,8 @@ def _ensure_qt_app() -> qt.QApplication:
     if app is None:
         app = qt.QApplication([])
     data.application = app
+    if data.painter is None:
+        data.painter = qt.QPainter()
     if data.signal_dispatcher is None:
         data.signal_dispatcher = _signaldispatcher_.GlobalSignalDispatcher()
     _sw_.register_thread("main", qt.QThread.currentThread())
@@ -150,6 +159,7 @@ class TestUdooRegressions(unittest.TestCase):
             "default_project_create_directory": (
                 data.default_project_create_directory
             ),
+            "painter": data.painter,
         }
         self._reset_env()
         self._home_patcher = mock.patch.object(
@@ -161,6 +171,20 @@ class TestUdooRegressions(unittest.TestCase):
         return
 
     def tearDown(self) -> None:
+        if (
+            data.current_project is not None
+            and getattr(data.current_project, "intro_wiz", None) is not None
+            and not data.current_project.intro_wiz.dead
+        ):
+            try:
+                data.current_project.intro_wiz.self_destruct(
+                    callback=None, callbackArg=None
+                )
+            except Exception:
+                pass
+        app = qt.QApplication.instance()
+        if app is not None:
+            app.processEvents()
         self._reset_singletons()
         self._home_patcher.stop()
         for k, v in self._saved_data.items():
@@ -189,6 +213,8 @@ class TestUdooRegressions(unittest.TestCase):
         data.default_project_create_directory = str(self.fake_home).replace(
             "\\", "/"
         )
+        if data.painter is None:
+            data.painter = qt.QPainter()
         return
 
     @staticmethod
@@ -430,7 +456,7 @@ class TestUdooRegressions(unittest.TestCase):
             callback(True, callbackArg)
             return
 
-        def fake_wizard_show(wiz_self) -> None:
+        def fake_wizard_show(wiz_self, *args, **kwargs) -> None:
             wizard_shown.append(True)
             wiz_self.self_destruct(
                 callback=_project_load_.load_07,
@@ -472,8 +498,7 @@ class TestUdooRegressions(unittest.TestCase):
             mock.patch.object(
                 _intro_wizard_.IntroWizard,
                 "show",
-                autospec=True,
-                side_effect=fake_wizard_show,
+                new=fake_wizard_show,
             ),
             mock.patch("gui.dialogs.popupdialog.PopupDialog.ok"),
         ):
@@ -864,6 +889,112 @@ class TestUdooRegressions(unittest.TestCase):
             main_form.projects.open_project.assert_called_once_with(
                 expected_proj_path
             )
+        return
+
+    def test_read_dashboard_config_case3_corrupt_json5_falls_back_to_btl(
+        self,
+    ) -> None:
+        expected = {
+            "project_type": "makefile",
+            "project_version": "latest",
+            "chip_name": "mcimx6x4evm10ab",
+            "board_name": "udoo-neo-m4",
+            "probe_name": "udooneo-m4uploader",
+            "transport_protocol": "custom",
+            "COM_port": "/dev/ttyMCC",
+            "COMPILER_TOOLCHAIN": "gnu_arm_toolchain_12.2.1_32b",
+            "BUILD_AUTOMATION": "gnu_make_4.3.0_32b",
+            "FLASHTOOL": "udooneo_m4uploader_1.0.0_32b",
+        }
+        for label, bad_json5 in (
+            ("empty", ""),
+            ("syntax_error", "// corrupt\n{bad"),
+            ("non_dict", "[1, 2]\n"),
+        ):
+            with self.subTest(bad_json5=label):
+                beetle_dir = (
+                    self.tmp_path / f"case3_corrupt_{label}" / ".beetle"
+                )
+                beetle_dir.mkdir(parents=True, exist_ok=True)
+                btl_path = beetle_dir / "dashboard_config.btl"
+                json5_path = beetle_dir / "dashboard_config.json5"
+
+                with mock.patch.object(
+                    _file_generator_, "transition_period", True
+                ):
+                    _file_generator_.write_dashboard_config(
+                        str(btl_path), dict(expected)
+                    )
+                    json5_path.write_text(bad_json5, encoding="utf-8")
+
+                    loaded = _file_generator_.read_dashboard_config(
+                        str(btl_path)
+                    )
+                    for key, val in expected.items():
+                        self.assertEqual(loaded.get(key), val)
+
+                    regenerated = purefunctions.load_json_file_with_comments(
+                        str(json5_path)
+                    )
+                    self.assertIsInstance(regenerated, dict)
+                    for key, val in expected.items():
+                        self.assertEqual(regenerated.get(key), val)
+                    self.assertEqual(
+                        regenerated.get("hash_value"),
+                        purefunctions.md5_file(str(btl_path)),
+                    )
+        return
+
+    def test_read_dashboard_config_non_dict_json_falls_back_to_default(
+        self,
+    ) -> None:
+        # CASE 2: .btl file contains valid JSON list "[1, 2]" (non-dict)
+        for tp in (True, False):
+            with self.subTest(case="case2", transition_period=tp):
+                beetle_dir = self.tmp_path / f"case2_nondict_{tp}" / ".beetle"
+                beetle_dir.mkdir(parents=True, exist_ok=True)
+                btl_path = beetle_dir / "dashboard_config.btl"
+                json5_path = beetle_dir / "dashboard_config.json5"
+                btl_path.write_text("[1, 2]\n", encoding="utf-8")
+                json5_path.write_text('{"chip_name": "stale"}\n', encoding="utf-8")
+
+                with mock.patch.object(
+                    _file_generator_, "transition_period", tp
+                ):
+                    loaded = _file_generator_.read_dashboard_config(
+                        str(btl_path)
+                    )
+                self.assertIsInstance(loaded, dict)
+                self.assertEqual(loaded.get("project_type"), "makefile")
+                self.assertEqual(loaded.get("project_version"), "latest")
+                self.assertIsNone(loaded.get("chip_name"))
+                self.assertIsNone(loaded.get("probe_name"))
+                self.assertFalse(json5_path.is_file() and not tp)
+
+        # CASE 3 with transition_period=False: valid Python .btl + non-dict .json5 "[1, 2]"
+        beetle_dir = self.tmp_path / "case3_nondict_tp_false" / ".beetle"
+        beetle_dir.mkdir(parents=True, exist_ok=True)
+        btl_path = beetle_dir / "dashboard_config.btl"
+        json5_path = beetle_dir / "dashboard_config.json5"
+        with mock.patch.object(_file_generator_, "transition_period", True):
+            _file_generator_.write_dashboard_config(
+                str(btl_path),
+                {
+                    "project_type": "makefile",
+                    "project_version": "latest",
+                    "chip_name": "mcimx6x4evm10ab",
+                },
+            )
+        json5_path.write_text("[1, 2]\n", encoding="utf-8")
+
+        with mock.patch.object(_file_generator_, "transition_period", False):
+            loaded = _file_generator_.read_dashboard_config(str(btl_path))
+        self.assertIsInstance(loaded, dict)
+        self.assertEqual(loaded.get("project_type"), "makefile")
+        self.assertEqual(loaded.get("project_version"), "latest")
+        self.assertIsNone(loaded.get("chip_name"))
+        self.assertIsNone(loaded.get("probe_name"))
+        self.assertFalse(json5_path.exists())
         return
 
 
