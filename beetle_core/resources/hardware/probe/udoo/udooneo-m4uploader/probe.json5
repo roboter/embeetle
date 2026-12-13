@@ -1,0 +1,14 @@
+{
+    "name":                  "udooneo-m4uploader",
+    "kind":                  "probe",
+    "active":                true,
+    "icon":                  "icons/probe/probe.png",
+    "synonyms":              [],
+    "manufacturer":          "udoo",
+    "built_in":              true,
+    "transport_protocols":   ["custom", "uart"],
+    "default_flashtool_uid": "udooneo_m4uploader_1.0.0_32b",
+    "flashtool_patterns":    ["*udooneo*m4*"],
+    "needs_serial_port":     true,
+    "link":                  "https://www.udoo.org/udoo-neo/"
+}
